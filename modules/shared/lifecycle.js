@@ -84,7 +84,7 @@ export function createLifecycleScope() {
       try {
         release();
       } catch (error) {
-        console.warn("[VEGAS V14 lifecycle] cleanup failed", error);
+        console.warn("[VEGAS V24 lifecycle] cleanup failed", error);
       }
     }
   }
