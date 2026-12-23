@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "../modules/shared/instrument-catalog.js";
-import { INSTRUMENTS, BITGET_CONTRACTS } from "../modules/shared/universe-v14.js";
+import { INSTRUMENTS, BITGET_CONTRACTS } from "../modules/shared/universe-v24.js";
 import { normalizeBitgetCandle, findBitgetCandleGaps, expectedBitgetCandleStart, BITGET_TIMEFRAMES } from "../kline/bitget-kline-controller.js";
 import { buildBitgetSubscriptionPlan, bitgetReconnectDelay } from "../kline/bitget-websocket-subscriptions.js";
 import { normalizeBitgetCardTicker } from "../cards/bitget-card-ticker.js";
