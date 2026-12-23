@@ -1,5 +1,5 @@
 import { EMA_DEFS, calculateVegasEma, emaSourceSignature, advanceEmaValue, seedEmaValue } from "./ema-engine.js";
-import { requestGateJSON } from "./bitget-request-scheduler.js";
+import { requestBitgetJSON } from "./bitget-request-scheduler.js";
 import { withKlineSeriesLock } from "./series-coordinator.js";
 import { isValidHistoryBoundaryProof } from "./history-boundary-proof.js";
 
