@@ -1,4 +1,4 @@
-const STEP = Object.freeze({ "15m":900, "30m":1800, "1H":3600, "4H":14400, "8H":28800 });
+const STEP = Object.freeze({ "15m":900, "30m":1800, "1H":3600, "4H":14400, "6H":21600 });
 const OFFSET = Object.freeze({ "15m":0, "30m":0, "1H":0, "4H":0, "8H":0 });
 
 export function isValidHistoryBoundaryProof(proof, { key = null, timeframe = null, oldestTimestamp = null, status = null } = {}) {
@@ -18,7 +18,7 @@ export function isValidHistoryBoundaryProof(proof, { key = null, timeframe = nul
       proof.probeWindows.length === 0;
   }
 
-  if (proof.method !== "gate-api-empty-multi-window-confirmed" || proof.version !== 2) return false;
+  if (proof.method !== "bitget-api-empty-multi-window-confirmed" || proof.version !== 2) return false;
   if (proof.confirmationRounds !== 2 ||
       !Number.isFinite(proof.firstVerifiedAt) ||
       proof.firstVerifiedAt <= 0 ||
