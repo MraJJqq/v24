@@ -2,7 +2,7 @@
 
 ## Replication boundary
 
-V24 is an independent Bitget USDT-FUTURES application. The V14 presentation, K-line view, EMA engine, drawing tools, logo, rolling cards, timeframe wheel, lifecycle, rotation, pause behavior, and cache-first rendering are retained. Only exchange adapters, native period mapping, and V24 storage/deployment identities differ.
+V24 is an independent Bitget USDT-FUTURES application. The original presentation, K-line view, EMA engine, drawing tools, logo, rolling cards, timeframe wheel, lifecycle, rotation, pause behavior, and cache-first rendering are retained. Only exchange adapters, native period mapping, and V24 storage/deployment identities differ.
 
 ## Bitget adapters
 
@@ -17,9 +17,9 @@ V24 is an independent Bitget USDT-FUTURES application. The V14 presentation, K-l
 
 ## Instruments and periods
 
-The V14 catalog is preserved: BTC, HYPE, XAU, CL, SKHYNIX, MU, OPENAI, MSFT, GOOGL, SPCX, NVDA. Bitget contract-directory validation determines which instruments can be subscribed; a directory outage is diagnostic and does not block configured WebSocket startup.
+The original 11-instrument catalog is preserved: BTC, HYPE, XAU, CL, SKHYNIX, MU, OPENAI, MSFT, GOOGL, SPCX, NVDA. Bitget contract-directory validation determines which instruments can be subscribed; a directory outage is diagnostic and does not block configured WebSocket startup.
 
-Native periods are 15m, 30m, 1H, 4H, 6H. The V14 8H slot is replaced by Bitget-native 6H; no synthetic 8H candles are generated. Bitget's default 6H candles use the exchange-local UTC+8 boundary; the controller applies the corresponding 8-hour alignment offset.
+Native periods are 15m, 30m, 1H, 4H, 6H. The previous 8H slot is replaced by Bitget-native 6H; no synthetic 8H candles are generated. Bitget's default 6H candles use the exchange-local UTC+8 boundary; the controller applies the corresponding 8-hour alignment offset.
 
 ## K-line and EMA lifecycle
 
@@ -35,4 +35,4 @@ Native periods are 15m, 30m, 1H, 4H, 6H. The V14 8H slot is replaced by Bitget-n
 
 ## Storage and deployment isolation
 
-V24 uses separate IndexedDB, localStorage, BroadcastChannel, Web Locks, service-worker cache, and backfill task namespaces. The V24 GitHub Pages workflow deploys from this repository's main branch; no runtime data or cache is shared with V14.
+V24 uses separate IndexedDB, localStorage, BroadcastChannel, Web Locks, service-worker cache, and backfill task namespaces. The V24 GitHub Pages workflow deploys from this repository's main branch; no runtime data or cache is shared with any other version.
