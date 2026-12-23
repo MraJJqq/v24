@@ -18,6 +18,8 @@ test("V24 uses Bitget-native timeframes and preserves five-position wheel",async
 test("V24 entry point and caches are isolated from V14",async()=>{
  const html=await read("index.html"),controller=await read("kline/bitget-kline-controller.js"),sw=await read("service-worker.js");
  assert.match(html,/<title>VEGAS V24 · Bitget/);
+ assert.match(html,/modules\/v24-runtime\.js/);
+ const runtime=await read("modules/v24-runtime.js");assert.match(runtime,/window\.V24Kline/);
  assert.match(controller,/vegas-v24-bitget-cache/);
  assert.match(controller,/bitget-usdt:/);
  assert.doesNotMatch(controller,/vegas-v14|gate-usdt|api\.gateio/);
