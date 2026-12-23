@@ -2,7 +2,7 @@ import { createLifecycleScope } from "./shared/lifecycle.js";
 import { INSTRUMENTS, BITGET_CONTRACTS, createSessionQueue } from "./shared/universe-v14.js";
 import { mountV14DrawingTools } from "./drawing-tools/v14-drawing-tools.js";
 import { createPageLifecycle } from "./shared/page-lifecycle-v14.js";
-import { createV14KlineView } from "../kline/v14-kline-view.js";
+import { createV24KlineView } from "../kline/v14-kline-view.js";
 import { createBitgetKlineController } from "../kline/bitget-kline-controller.js";
 import { createBitgetWebSocketSubscriptions } from "../kline/bitget-websocket-subscriptions.js";
 import { normalizeBitgetCardTicker } from "../cards/bitget-card-ticker.js";
@@ -29,7 +29,7 @@ function setInteractionLock(source,active){
  if(interactionLocks.size||interactionResumeTimer!==null||transitionActive)return;
  interactionResumeTimer=setTimeout(()=>{interactionResumeTimer=null;if(!destroyed&&!hidden()&&!interactionLocks.size&&!userRotationPaused)scheduleSymbolRotation();},0);
 }
-const view=createV14KlineView({host:klineHost,onInteractionChange:setInteractionLock,onHistoryEdge:()=>{if(controllerReady&&controller)return controller.loadOlderHistory();}});
+const view=createV24KlineView({host:klineHost,onInteractionChange:setInteractionLock,onHistoryEdge:()=>{if(controllerReady&&controller)return controller.loadOlderHistory();}});
 const drawingTools=mountV14DrawingTools({app,onModeChange:active=>setInteractionLock("drawing-tools",active)});
 let drawingRefresh1=null,drawingRefresh2=null;
 function refreshDrawingLayout(){if(destroyed||drawingRefresh1!==null||drawingRefresh2!==null)return;drawingRefresh1=lifecycle.animationFrame(()=>{drawingRefresh1=null;drawingRefresh2=lifecycle.animationFrame(()=>{drawingRefresh2=null;if(!destroyed)drawingTools.refreshLayout();});});}
