@@ -1,6 +1,6 @@
 # VEGAS V24 · Bitget
 
-Independent Bitget USDT-FUTURES build based on the V14 presentation, K-line, EMA, drawing, and lifecycle implementations.
+Independent Bitget USDT-FUTURES build based on the V24 presentation, K-line, EMA, drawing, and lifecycle implementations.
 
 - Market data: Bitget REST + public WebSocket
 - Instruments: BTC, HYPE, XAU, CL, SKHYNIX, MU, OPENAI, MSFT, GOOGL, SPCX, NVDA
