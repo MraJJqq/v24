@@ -1,7 +1,7 @@
-name: V14 validation
+name: V24 Bitget validation
 on:
   push:
-    branches: [main, cleanup/v14-residual-cleanup]
+    branches: [main, main]
   pull_request:
     branches: [main]
   workflow_dispatch:
