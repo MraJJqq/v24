@@ -42,7 +42,7 @@ const rotationPause=createKlineRotationPause({target:klineHost,onToggle:()=>setU
 lifecycle.listen(document,"keydown",event=>{if(event.code!=="Space"||event.repeat)return;const t=event.target;if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))return;event.preventDefault();setUserRotationPaused(!userRotationPaused);},{capture:true,passive:false});
 const BITGET_INSTRUMENTS=INSTRUMENTS.map(item=>Object.freeze({...item,bitgetContract:BITGET_CONTRACTS[item.symbol]}));
 const controllerState=()=>controller?.state||{symbol:"",contract:"",timeframe};
-controller=createBitgetKlineController({view,instruments:BITGET_INSTRUMENTS,isHidden:hidden,onState:state=>{
+controller=createBitgetKlineController({view,instruments:activeUniverse,isHidden:hidden,onState:state=>{
  if(state.status==="latest-resync-repair-needed"&&backfill)void backfill.requestRepair(state.symbol,state.timeframe).catch(error=>console.warn("[V14 backfill repair request]",error));
   if(["repair-failed","selection-failed","realtime-gap-repair-failed","realtime-cache-write-failed"].includes(state.status))console.warn("[V24 Bitget]",state);
 }});
@@ -195,21 +195,21 @@ lifecycle.listen(window,"message",event=>{
  if(event.data?.type==="VEGAS_CARD_SELECT"&&typeof event.data.symbol==="string"){const index=sessionQueue.findIndex(item=>item.symbol===event.data.symbol);if(index>=0)transitionToIndex(index);}
 });
 async function boot(){
- startMarketSubscriptions();
  try{
   await controller.initialize();
   let supported=INSTRUMENTS;
   try{
    const response=await fetch("https://api.bitget.com/api/v2/mix/market/contracts?productType=USDT-FUTURES",{cache:"no-store",headers:{Accept:"application/json"}});
    if(!response.ok)throw new Error("Bitget contracts HTTP "+response.status);
-   const rows=await response.json();if(!Array.isArray(rows))throw new Error("Bitget contracts payload invalid");
-   const available=new Set(rows.map(item=>String(item.name||"")));
+   const payload=await response.json(),rows=payload?.data;if(payload?.code!=="00000"||!Array.isArray(rows))throw new Error("Bitget contracts payload invalid");
+   const available=new Set(rows.map(item=>String(item.symbol||"")));
    supported=INSTRUMENTS.filter(item=>available.has(BITGET_CONTRACTS[item.symbol]));
    const unsupported=INSTRUMENTS.filter(item=>!available.has(BITGET_CONTRACTS[item.symbol]));
    if(unsupported.length)console.warn("[V24] Bitget unsupported contracts",unsupported.map(x=>BITGET_CONTRACTS[x.symbol]));
    if(!supported.length)throw new Error("Bitget returned no configured contracts");
   }catch(error){console.warn("[V24] Bitget contract-list validation unavailable; using configured contracts",String(error));supported=INSTRUMENTS;}
   activeUniverse=supported.map(item=>Object.freeze({...item,bitgetContract:BITGET_CONTRACTS[item.symbol]}));
+  startMarketSubscriptions();
   const selectedIndex=sessionQueue.findIndex(item=>BITGET_CONTRACTS[item.symbol]===controllerState().contract&&supported.some(x=>x.symbol===item.symbol));
   const initial=selectedIndex>=0?selectedIndex:sessionQueue.findIndex(item=>supported.some(x=>x.symbol===item.symbol));
   if(initial>=0){
