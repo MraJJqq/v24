@@ -1,20 +1,20 @@
-import { BITGET_TIMEFRAMES } from "./gate-kline-controller.js";
-const DB_NAME="vegas-v14-backfill-tasks",DB_VERSION=1,STORE="tasks",LIFECYCLE_KEY="vegas-v14-backfill-lifecycle";
+import { BITGET_TIMEFRAMES } from "./bitget-kline-controller.js";
+const DB_NAME="vegas-v24-bitget-backfill-tasks",DB_VERSION=1,STORE="tasks",LIFECYCLE_KEY="vegas-v24-bitget-backfill-lifecycle";
 const keyOf=(contract,timeframe)=>"bitget-usdt:"+contract+":"+timeframe;
 const waitMs=attempt=>Math.min(300000,15000*2**Math.min(5,Math.max(0,attempt-1)));
-export function createV14BackfillSystem({controller,instruments=[],isHidden=()=>false,onState=()=>{}}={}){
- if(!controller||!Array.isArray(instruments))throw new TypeError("V14 backfill requires a controller and instrument list");
+export function createV24BackfillSystem({controller,instruments=[],isHidden=()=>false,onState=()=>{}}={}){
+ if(!controller||!Array.isArray(instruments))throw new TypeError("V24 Bitget backfill requires a controller and instrument list");
  let dbPromise=null,paused=true,stopped=false,running=false,runPromise=null,retryTimer=null;
  const emit=state=>{try{onState(state)}catch{}};
  function openDB(){
   if(dbPromise)return dbPromise;
   dbPromise=new Promise((resolve,reject)=>{
-   if(!("indexedDB" in globalThis)){reject(new Error("IndexedDB unavailable for V14 backfill task persistence"));return;}
+   if(!("indexedDB" in globalThis)){reject(new Error("IndexedDB unavailable for V24 Bitget backfill task persistence"));return;}
    const request=indexedDB.open(DB_NAME,DB_VERSION);
    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(STORE))request.result.createObjectStore(STORE,{keyPath:"id"});};
    request.onsuccess=()=>{request.result.onversionchange=()=>request.result.close();resolve(request.result);};
-   request.onerror=()=>reject(request.error||new Error("V14 backfill database open failed"));
-   request.onblocked=()=>reject(new Error("V14 backfill database upgrade blocked"));
+   request.onerror=()=>reject(request.error||new Error("V24 Bitget backfill database open failed"));
+   request.onblocked=()=>reject(new Error("V24 Bitget backfill database upgrade blocked"));
   }).catch(error=>{dbPromise=null;throw error;});
   return dbPromise;
  }
@@ -24,7 +24,7 @@ export function createV14BackfillSystem({controller,instruments=[],isHidden=()=>
  }
  async function writeTask(task){
   const d=await openDB();
-  return new Promise((resolve,reject)=>{const tx=d.transaction(STORE,"readwrite");tx.objectStore(STORE).put({...task,updatedAt:Date.now()});tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||new Error("V14 backfill task write failed"));});
+  return new Promise((resolve,reject)=>{const tx=d.transaction(STORE,"readwrite");tx.objectStore(STORE).put({...task,updatedAt:Date.now()});tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||new Error("V24 Bitget backfill task write failed"));});
  }
  async function ensureTasks(){
   const previous=new Map((await readAll()).map(task=>[task.id,task]));
@@ -89,7 +89,7 @@ export function createV14BackfillSystem({controller,instruments=[],isHidden=()=>
  async function resume(){if(stopped||isHidden())return false;paused=false;await recoverInterruptedLifecycle();return runQueue();}
  async function requestRepair(symbol,timeframe){
   const instrument=instruments.find(item=>item.symbol===symbol);
-  if(!instrument||!BITGET_TIMEFRAMES.includes(timeframe))throw new TypeError("Unsupported V14 backfill target");
+  if(!instrument||!BITGET_TIMEFRAMES.includes(timeframe))throw new TypeError("Unsupported V24 Bitget backfill target");
   const id=keyOf(instrument.bitgetContract||instrument.contract,timeframe);
   const old=(await readAll()).find(task=>task.id===id)||{};
   await writeTask({...old,id,symbol,contract:instrument.bitgetContract||instrument.contract,timeframe,status:"pending",attempt:0,nextRetryAt:0,lastError:null});
