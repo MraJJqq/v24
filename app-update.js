@@ -1,11 +1,11 @@
 /*
- * VEGAS V14 update coordinator for Safari and iOS Home Screen web apps.
+ * VEGAS V24 update coordinator for Safari and iOS Home Screen web apps.
  * Release metadata is always fetched from the network. App data and UI state
  * are not touched by this updater.
  */
-const BUILD_RELEASE = "v14-residual-cleanup-20261222-01";
+const BUILD_RELEASE = "v24-bitget-20261223-01";
 const BASE_URL = new URL("./", import.meta.url);
-const RELOAD_KEY = "vegas-v14-update-reload:";
+const RELOAD_KEY = "vegas-v24-update-reload:";
 let checking = false;
 let pendingRelease = "";
 let reloadWatch = 0;
@@ -14,7 +14,7 @@ let reloading = false;
 function tryReloadWhenIdle() {
   if (!pendingRelease || reloading || document.visibilityState === "hidden") return;
   let state = null;
-  try { state = window.V14Kline?.maintenanceState || null; } catch (_) {}
+  try { state = window.V24Kline?.maintenanceState || null; } catch (_) {}
   // Unknown state is not permission to reload: wait until the runtime publishes it.
   if (!state || state.known !== true) return;
   if (state.backfillRunning || state.backfillRetryPending || state.maintenanceRunning ||
@@ -56,7 +56,7 @@ async function checkRelease() {
     if (alreadyReloaded) return;
     deferReloadUntilIdle(latest);
   } catch (error) {
-    console.warn("[VEGAS V14 update] release check deferred", error);
+    console.warn("[VEGAS V24 update] release check deferred", error);
   }
 }
 
@@ -70,7 +70,7 @@ async function registerWorker() {
     });
     await registration.update();
   } catch (error) {
-    console.warn("[VEGAS V14 update] service worker unavailable", error);
+    console.warn("[VEGAS V24 update] service worker unavailable", error);
   }
 }
 
