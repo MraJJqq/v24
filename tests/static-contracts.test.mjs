@@ -4,13 +4,13 @@ import { readFile } from "node:fs/promises";
 const read=path=>readFile(new URL("../"+path,import.meta.url),"utf8");
 
 test("V24 preserves V14 presentation lifecycle while using Bitget adapters",async()=>{
- const runtime=await read("modules/v14-runtime.js");
+ const runtime=await read("modules/v24-runtime.js");
  for(const token of ["createV24KlineView","mountV14DrawingTools","createBitgetKlineController","createBitgetWebSocketSubscriptions","createV24BackfillSystem","pendingRealtime","userRotationPaused=true"])assert.ok(runtime.includes(token),token);
  assert.match(runtime,/api\.bitget\.com\/api\/v2\/mix\/market\/contracts/);
  assert.doesNotMatch(runtime,/api\.gateio|GATE_CONTRACTS|createGate/);
 });
 test("V24 uses Bitget-native timeframes and preserves five-position wheel",async()=>{
- const runtime=await read("modules/v14-runtime.js"),wheel=await read("modules/timeframe-switch/index.html");
+ const runtime=await read("modules/v24-runtime.js"),wheel=await read("modules/timeframe-switch/index.html");
  assert.match(runtime,/TIMEFRAMES=\["15m","30m","1H","4H","6H"\]/);
  assert.match(wheel,/RAW=\['15m','30m','1H','4H','6H'\]/);
  assert.doesNotMatch(wheel,/8H/);
