@@ -12,7 +12,7 @@ import { createV14MaintenanceCoordinator } from "../kline/v14-maintenance-coordi
 
 const lifecycle=createLifecycleScope();
 const app=document.getElementById("app"),rollingFrame=document.getElementById("rolling-cards-frame"),logoFrame=document.getElementById("logo-frame"),timeframeFrame=document.getElementById("timeframe-frame"),klineHost=document.getElementById("kline-host");
-const STORAGE="vegas-v14-selected-timeframe",RANDOM_START="vegas-v14-last-random-start",TIMEFRAMES=["15m","30m","1H","4H","6H"];
+const STORAGE="vegas-v24-selected-timeframe",RANDOM_START="vegas-v24-last-random-start",TIMEFRAMES=["15m","30m","1H","4H","6H"];
 let timeframe="4H",destroyed=false,logoIndex=0,rotationTimer=null,transitionTimer=null,interactionResumeTimer=null,userRotationPaused=true,transitionActive=false,activeTarget=null,queuedTarget=null,transitionRun=0,pageLifecycle=null,subscriptionManager=null,controller=null,backfill=null,maintenance=null,activeUniverse=INSTRUMENTS,universeReady=false,controllerReady=false,pendingRealtime=[];
 const interactionLocks=new Set();
 let sessionQueue=[...createSessionQueue()],previous="";
@@ -44,7 +44,7 @@ const BITGET_INSTRUMENTS=INSTRUMENTS.map(item=>Object.freeze({...item,bitgetCont
 const controllerState=()=>controller?.state||{symbol:"",contract:"",timeframe};
 controller=createBitgetKlineController({view,instruments:BITGET_INSTRUMENTS,isHidden:hidden,onState:state=>{
  if(state.status==="latest-resync-repair-needed"&&backfill)void backfill.requestRepair(state.symbol,state.timeframe).catch(error=>console.warn("[V14 backfill repair request]",error));
-  if(["repair-failed","selection-failed","realtime-gap-repair-failed","realtime-cache-write-failed"].includes(state.status))console.warn("[V14 Bitget]",state);
+  if(["repair-failed","selection-failed","realtime-gap-repair-failed","realtime-cache-write-failed"].includes(state.status))console.warn("[V24 Bitget]",state);
 }});
 function selectSymbol(symbol){
  const item=activeUniverse.find(x=>x.symbol===symbol),contract=BITGET_CONTRACTS[symbol];
@@ -57,7 +57,7 @@ function publishCardQuote(contract,row,source="ws"){
  if(!item||!quote)return false;
  if(source==="ws")cardWsTickerAt.set(contract,Date.now());
  else if(Date.now()-(cardWsTickerAt.get(contract)||0)<15000)return false;
- if(typeof window.updateQuotes!=="function"){console.error("[V14] window.updateQuotes is unavailable");return false;}
+ if(typeof window.updateQuotes!=="function"){console.error("[V24] window.updateQuotes is unavailable");return false;}
  window.updateQuotes([[item.index,quote.last,quote.open]]);return true;
 }
 const cardQuoteRequests=new Set();
@@ -70,7 +70,7 @@ async function refreshCardQuote(item){
   const payload=await response.json(),rows=payload?.data;if(payload?.code!=="00000"||!Array.isArray(rows))throw new Error("Bitget ticker payload invalid");
   const contract=BITGET_CONTRACTS[item.symbol],row=rows.find(value=>String(value.symbol||"")===contract);
   if(!publishCardQuote(contract,row,"rest"))throw new Error("Bitget ticker payload invalid");
- }catch(error){console.warn("[V14 Bitget card REST fallback]",item.symbol,String(error))}
+ }catch(error){console.warn("[V24 Bitget card REST fallback]",item.symbol,String(error))}
  finally{cardQuoteRequests.delete(item.symbol)}
 }
 async function refreshAllCardQuotes(){
@@ -81,7 +81,7 @@ async function refreshAllCardQuotes(){
   const payload=await response.json(),rows=payload?.data;if(payload?.code!=="00000"||!Array.isArray(rows))throw new Error("Bitget tickers payload invalid");
   const byContract=new Map(rows.map(row=>[String(row.symbol||""),row]));
   for(const item of INSTRUMENTS)publishCardQuote(BITGET_CONTRACTS[item.symbol],byContract.get(BITGET_CONTRACTS[item.symbol]),"rest");
- }catch(error){console.warn("[V14 Bitget card initial REST]",String(error))}
+ }catch(error){console.warn("[V24 Bitget card initial REST]",String(error))}
 }
 function startMarketSubscriptions(){
  if(subscriptionManager)return;
@@ -89,14 +89,14 @@ function startMarketSubscriptions(){
   instruments:BITGET_INSTRUMENTS,
   onCandle:(contract,tf,rows,meta)=>{
    if(!controllerReady){if(pendingRealtime.length>=500)pendingRealtime.shift();pendingRealtime.push([contract,tf,rows,meta]);return}
-   void controller.ingestRealtime(contract,tf,rows,meta).catch(error=>console.warn("[V14 Bitget realtime write]",error));
+   void controller.ingestRealtime(contract,tf,rows,meta).catch(error=>console.warn("[V24 Bitget realtime write]",error));
   },
   onTicker:(contract,row)=>publishCardQuote(contract,row),
   onTickerStale:contract=>{const item=INSTRUMENTS.find(value=>BITGET_CONTRACTS[value.symbol]===contract);if(item)void refreshCardQuote(item);},
-  onResync:()=>{if(controllerReady)void controller.resyncLatest().catch(error=>console.warn("[V14 Bitget resync]",error));},
+  onResync:()=>{if(controllerReady)void controller.resyncLatest().catch(error=>console.warn("[V24 Bitget resync]",error));},
   isHidden:hidden,
   onState:state=>{
-   if(["websocket-subscribe-failed","websocket-subscribe-ack-timeout","websocket-heartbeat-timeout","websocket-reconnect-scheduled","websocket-ticker-stale"].includes(state.status))console.warn("[V14 Bitget WS]",state);
+   if(["websocket-subscribe-failed","websocket-subscribe-ack-timeout","websocket-heartbeat-timeout","websocket-reconnect-scheduled","websocket-ticker-stale"].includes(state.status))console.warn("[V24 Bitget WS]",state);
   }
  });
  if(!hidden())subscriptionManager.start();
@@ -117,12 +117,12 @@ async function beginTransition(target){
   const item=sessionQueue[logoIndex],previousItem=sessionQueue[previousState.symbolIndex];
   let applied=false;
   try{applied=await controller.select(item.symbol,BITGET_CONTRACTS[item.symbol],timeframe);}
-  catch(error){console.warn("[V14] timeframe selection failed",error);}
+  catch(error){console.warn("[V24] timeframe selection failed",error);}
   if(destroyed||hidden()||run!==transitionRun)return;
   const selected=controllerState();
   const committed=applied===true&&selected.symbol===item.symbol&&selected.contract===BITGET_CONTRACTS[item.symbol]&&selected.timeframe===timeframe;
   if(!committed){
-   console.warn("[V14] timeframe selection not committed; restoring previous timeframe",{
+   console.warn("[V24] timeframe selection not committed; restoring previous timeframe",{
     expected:{symbol:item.symbol,contract:BITGET_CONTRACTS[item.symbol],timeframe},
     actual:{symbol:selected.symbol,contract:selected.contract,timeframe:selected.timeframe},
     selectionApplied:applied
@@ -133,9 +133,9 @@ async function beginTransition(target){
     try{
      const restored=await controller.select(previousItem.symbol,BITGET_CONTRACTS[previousItem.symbol],timeframe),state=controllerState();
      if(restored!==true||state.symbol!==previousItem.symbol||state.contract!==BITGET_CONTRACTS[previousItem.symbol]||state.timeframe!==timeframe){
-      console.warn("[V14] previous timeframe restore not committed",{restored,actual:state});
+      console.warn("[V24] previous timeframe restore not committed",{restored,actual:state});
      }
-    }catch(error){console.warn("[V14] previous timeframe restore failed",error);}
+    }catch(error){console.warn("[V24] previous timeframe restore failed",error);}
    }
   }
   if(destroyed||hidden()||run!==transitionRun)return;
@@ -152,13 +152,13 @@ async function beginTransition(target){
   if(timeframeChanged){timeframe=next.timeframe;try{localStorage.setItem(STORAGE,timeframe)}catch{}if(!queuedTarget||queuedTarget.timeframe===timeframe)sendTimeframeState(timeframe);sendLogoTimeframe(timeframe);}
   const item=sessionQueue[logoIndex];
   if(symbolChanged)drawingTools.setSymbol(item.symbol);
-  let selected=false;try{selected=await controller.select(item.symbol,BITGET_CONTRACTS[item.symbol],timeframe);}catch(error){console.warn("[V14] selection failed",error);}
+  let selected=false;try{selected=await controller.select(item.symbol,BITGET_CONTRACTS[item.symbol],timeframe);}catch(error){console.warn("[V24] selection failed",error);}
   if(destroyed||hidden()||run!==transitionRun)return;
   const state=controllerState(),selectionCommitted=state.symbol===item.symbol&&state.contract===BITGET_CONTRACTS[item.symbol]&&state.timeframe===timeframe;
   if(!selectionCommitted){
    const prior=sessionQueue[previousState.symbolIndex];logoIndex=previousState.symbolIndex;timeframe=previousState.timeframe;try{localStorage.setItem(STORAGE,timeframe)}catch{}sendLogoState(logoIndex,timeframe);sendTimeframeState(timeframe);if(prior)drawingTools.setSymbol(prior.symbol);
    if(prior)await controller.select(prior.symbol,BITGET_CONTRACTS[prior.symbol],timeframe);
-  }else if(!selected)console.warn("[V14] selected cache displayed, integrity repair remains pending");
+  }else if(!selected)console.warn("[V24] selected cache displayed, integrity repair remains pending");
   if(destroyed||hidden()||run!==transitionRun)return;
   app.classList.remove("is-symbol-transitioning");
   transitionTimer=setTimeout(()=>{transitionTimer=null;if(run!==transitionRun)return;transitionActive=false;activeTarget=null;const queued=queuedTarget;queuedTarget=null;if(queued&&(queued.symbolIndex!==logoIndex||queued.timeframe!==timeframe))beginTransition(queued);else if(!interactionLocks.size&&!userRotationPaused)scheduleSymbolRotation();},1500);
@@ -206,9 +206,9 @@ async function boot(){
    const available=new Set(rows.map(item=>String(item.name||"")));
    supported=INSTRUMENTS.filter(item=>available.has(BITGET_CONTRACTS[item.symbol]));
    const unsupported=INSTRUMENTS.filter(item=>!available.has(BITGET_CONTRACTS[item.symbol]));
-   if(unsupported.length)console.warn("[V14] Bitget unsupported contracts",unsupported.map(x=>BITGET_CONTRACTS[x.symbol]));
+   if(unsupported.length)console.warn("[V24] Bitget unsupported contracts",unsupported.map(x=>BITGET_CONTRACTS[x.symbol]));
    if(!supported.length)throw new Error("Bitget returned no configured contracts");
-  }catch(error){console.warn("[V14] Bitget contract-list validation unavailable; using configured contracts",String(error));supported=INSTRUMENTS;}
+  }catch(error){console.warn("[V24] Bitget contract-list validation unavailable; using configured contracts",String(error));supported=INSTRUMENTS;}
   activeUniverse=supported.map(item=>Object.freeze({...item,bitgetContract:BITGET_CONTRACTS[item.symbol]}));
   const selectedIndex=sessionQueue.findIndex(item=>BITGET_CONTRACTS[item.symbol]===controllerState().contract&&supported.some(x=>x.symbol===item.symbol));
   const initial=selectedIndex>=0?selectedIndex:sessionQueue.findIndex(item=>supported.some(x=>x.symbol===item.symbol));
@@ -217,14 +217,14 @@ async function boot(){
    if(controllerState().contract!==BITGET_CONTRACTS[item.symbol]&&!hidden()){drawingTools.setSymbol(item.symbol);await selectSymbol(item.symbol);}
   }
   controllerReady=true;
-  for(const [contract,tf,rows,meta] of pendingRealtime.splice(0))void controller.ingestRealtime(contract,tf,rows,meta).catch(error=>console.warn("[V14 Bitget queued realtime write]",error));
+  for(const [contract,tf,rows,meta] of pendingRealtime.splice(0))void controller.ingestRealtime(contract,tf,rows,meta).catch(error=>console.warn("[V24 Bitget queued realtime write]",error));
   universeReady=true;
   backfill=createV14BackfillSystem({controller,instruments:activeUniverse,isHidden:hidden,onState:state=>{if(state.status==="backfill-series-retry")console.warn("[V14 backfill]",state);else if(state.status==="backfill-complete")console.info("[V14 backfill]",state);}});
   maintenance=createV14MaintenanceCoordinator({controller,backfill,isHidden:hidden});
   if(!hidden())void maintenance.start().catch(error=>console.error("[V14 backfill start]",error));
   startSymbolRotation();sendLogoState();sendTimeframeState();void refreshAllCardQuotes();
  }catch(error){
-  controllerReady=true;universeReady=true;console.error("[V14 Bitget boot]",error);
+  controllerReady=true;universeReady=true;console.error("[V24 Bitget boot]",error);
   for(const [contract,tf,rows,meta] of pendingRealtime.splice(0))void controller.ingestRealtime(contract,tf,rows,meta).catch(()=>{});
   if(!hidden())startSymbolRotation();
  }
@@ -239,4 +239,4 @@ window.V14Kline=Object.freeze({
  get backfillState(){return backfill?.state||null;}
 });
 void boot();
-console.info("[VEGAS V14] V14 runtime mounted with Bitget data source",INSTRUMENTS.length,"instruments",TIMEFRAMES);
+console.info("[VEGAS V24] V24 runtime mounted with Bitget data source",INSTRUMENTS.length,"instruments",TIMEFRAMES);
