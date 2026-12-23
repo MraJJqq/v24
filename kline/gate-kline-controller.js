@@ -3,19 +3,19 @@ import { requestGateJSON } from "./gate-request-scheduler.js";
 import { withKlineSeriesLock } from "./series-coordinator.js";
 import { isValidHistoryBoundaryProof } from "./history-boundary-proof.js";
 
-const API="https://api.gateio.ws";
-const WS_INTERVALS=Object.freeze({"15m":"15m","30m":"30m","1H":"1h","4H":"4h","8H":"8h"});
-const TF=Object.freeze({"15m":900,"30m":1800,"1H":3600,"4H":14400,"8H":28800});
+const API="https://api.bitget.com";
+const WS_INTERVALS=Object.freeze({"15m":"15m","30m":"30m","1H":"1H","4H":"4H","6H":"6H"});
+const TF=Object.freeze({"15m":900,"30m":1800,"1H":3600,"4H":14400,"6H":21600});
 const LABELS=Object.freeze(Object.keys(TF));
-const PAGE=2000,MAX_PAGES=1000,EMA_BUILD_VERSION=4;
+const PAGE=200,MAX_PAGES=1000,EMA_BUILD_VERSION=5;
 const historyWindow=tf=>(PAGE-1)*TF[tf]*1000;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-const seriesKey=(contract,tf)=>"gate-usdt:"+contract+":"+tf;
-const contractOf=instrument=>String(instrument?.gateContract||instrument?.contract||"");
+const seriesKey=(contract,tf)=>"bitget-usdt:"+contract+":"+tf;
+const contractOf=instrument=>String(instrument?.bitgetContract||instrument?.contract||"");
 function align(ms,tf){const step=TF[tf]*1000;return Math.floor(ms/step)*step;}
 function normalize(raw){
  let t,o,h,l,c,v,q=0;
- if(Array.isArray(raw)){[t,v,c,h,l,o]=raw;}
+ if(Array.isArray(raw)){[t,o,h,l,c,v,q]=raw;}
  else if(raw&&typeof raw==="object"){t=raw.t??raw.ts??raw.timestamp;o=raw.o??raw.open;h=raw.h??raw.high;l=raw.l??raw.low;c=raw.c??raw.close;v=raw.v??raw.volume;q=raw.sum??raw.turnover??0;}
  t=Number(t);if(t>1e12)t=Math.floor(t/1000);
  const row={t:Math.trunc(t),o:+o,h:+h,l:+l,c:+c,v:+(v??0),q:+(q??0)};
@@ -67,8 +67,8 @@ function integrity(rows,tf,now){
  const missing=gaps(rows,tf),misaligned=aligned(rows,tf),closed=closedRows(rows,tf,now),last=closed.at(-1)?.t??null,exp=expected(tf,now),lag=last===null?Infinity:Math.floor((exp-last)/TF[tf]);
  return {ok:rows.length>0&&missing.length===0&&misaligned===0&&lag===0,gaps:missing,misaligned,latest:last,expected:exp,lag,count:rows.length,closedCount:closed.length};
 }
-export function createGateKlineController({view,instruments,isHidden=()=>false,onState=()=>{}}={}){
- if(!view||!Array.isArray(instruments)||!instruments.length)throw new TypeError("Gate controller requires a K-line view and instrument catalog");
+export function createBitgetKlineController({view,instruments,isHidden=()=>false,onState=()=>{}}={}){
+ if(!view||!Array.isArray(instruments)||!instruments.length)throw new TypeError("Bitget controller requires a K-line view and instrument catalog");
  let dbPromise=null,serverOffset=0,lastServerSyncAt=0,lastServerSyncAttemptAt=0,initialized=false,destroyed=false,selectionToken=0,current={symbol:"",contract:"",timeframe:"4H"},activeRows=[],activeMeta=null,activeVerified=false,activeKey="";
  const repairing=new Map(),lastBySeries=new Map(),emaBuildVersion=new Map(),ingestQueues=new Map(),retryTimers=new Map(),retryAttempts=new Map();
  const olderHistoryLoads=new Map();
@@ -79,22 +79,28 @@ export function createGateKlineController({view,instruments,isHidden=()=>false,o
  function getHotSeries(key){if(!hotSeriesCache.has(key))return null;const value=hotSeriesCache.get(key);touchCache(hotSeriesCache,key,value);return value}
  function setHotSeries(key,rows){if(Array.isArray(rows))touchCache(hotSeriesCache,key,rows)}
  function getHotMeta(key){if(!hotMetaCache.has(key))return undefined;const value=hotMetaCache.get(key);touchCache(hotMetaCache,key,value);return value}
- const hotCacheChannel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("vegas-v14-gate-cache-v1"):null;
+ const hotCacheChannel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("vegas-v24-bitget-cache-v1"):null;
  if(hotCacheChannel)hotCacheChannel.onmessage=event=>{const key=event.data?.key;if(typeof key==="string"){hotSeriesCache.delete(key);hotMetaCache.delete(key);hotEmaCache.delete(key)}};
  function invalidateHotCaches(key){hotSeriesCache.delete(key);hotMetaCache.delete(key);try{hotCacheChannel?.postMessage({key})}catch(_){}}
  const emit=(status,extra={})=>{try{onState({status,...extra})}catch(error){console.warn("[V14 Gate state]",error)}};
  const db=()=>{if(dbPromise)return dbPromise;dbPromise=new Promise((resolve,reject)=>{const request=indexedDB.open("vegas-v14-gate-cache",2);request.onupgradeneeded=()=>{const d=request.result;if(!d.objectStoreNames.contains("candles")){const s=d.createObjectStore("candles",{keyPath:["key","t"]});s.createIndex("series","key",{unique:false});}if(!d.objectStoreNames.contains("meta"))d.createObjectStore("meta",{keyPath:"key"});if(!d.objectStoreNames.contains("ema"))d.createObjectStore("ema",{keyPath:"key"});};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});return dbPromise;};
- async function request(path,params={},signal,priority="history"){
+ async function request(_path,params={},signal,priority="history"){
   diagnostics.restRequests++;
-  const url=new URL(API+path);for(const [key,value] of Object.entries(params))if(value!==undefined&&value!==null)url.searchParams.set(key,String(value));
   const tf=Object.keys(WS_INTERVALS).find(label=>WS_INTERVALS[label]===params.interval);
   const key=params.contract&&tf?seriesKey(params.contract,tf):null;
+  const historical=params.from!==undefined&&params.to!==undefined;
+  const url=new URL(API+(historical?"/api/v2/mix/market/history-candles":"/api/v2/mix/market/candles"));
+  url.searchParams.set("productType","USDT-FUTURES");
+  url.searchParams.set("symbol",String(params.contract||""));
+  url.searchParams.set("granularity",String(params.interval||""));
+  url.searchParams.set("limit",String(PAGE));
+  if(historical){url.searchParams.set("startTime",String(Math.trunc(Number(params.from)*1000)));url.searchParams.set("endTime",String(Math.trunc(Number(params.to)*1000)));}
   const result=await requestGateJSON(url.toString(),{signal,priority,seriesKey:key,shouldContinue:()=>!destroyed&&!isHidden()});
-  if(!Array.isArray(result.rows))throw new Error("Gate API payload invalid");
+  if(!Array.isArray(result.rows))throw new Error("Bitget API payload invalid");
   return result.rows;
  }
  async function retry(fn,attempts=1){let error;for(let i=0;i<attempts;i++){try{return await fn();}catch(e){error=e;if(i===attempts-1)break;await delay(Math.min(8000,500*2**i));}}throw error;}
- async function syncServerTime(){lastServerSyncAttemptAt=Date.now();const before=Date.now(),response=await fetch(API+"/api/v4/spot/time",{cache:"no-store"});if(!response.ok)throw new Error("Gate server time HTTP "+response.status);const json=await response.json(),raw=Number(json.server_time),time=raw>1e12?raw:raw*1000,after=Date.now();if(!Number.isFinite(time))throw new Error("Gate server time invalid");serverOffset=time-(before+after)/2;lastServerSyncAt=after;return serverOffset;}
+ async function syncServerTime(){lastServerSyncAttemptAt=Date.now();const before=Date.now(),response=await fetch(API+"/api/v2/public/time",{cache:"no-store"});if(!response.ok)throw new Error("Bitget server time HTTP "+response.status);const json=await response.json(),raw=Number(json?.data?.serverTime??json?.requestTime),time=raw>1e12?raw:NaN,after=Date.now();if(!Number.isFinite(time))throw new Error("Bitget server time invalid");serverOffset=time-(before+after)/2;lastServerSyncAt=after;return serverOffset;}
  async function refreshServerTimeIfStale(){const now=Date.now();if(now-lastServerSyncAt>30*60*1000&&now-lastServerSyncAttemptAt>5*60*1000)await retry(syncServerTime);}
  async function readSeries(key){
   const hot=getHotSeries(key);if(hot)return hot;
@@ -240,7 +246,7 @@ export function createGateKlineController({view,instruments,isHidden=()=>false,o
       boundaryCandidate=probe.candidate;boundaryPending=true;break;
      }
      const older=page.filter(row=>row.t<cursor);
-     if(!older.length){throw new Error("Gate 历史分页游标没有向前推进");}
+     if(!older.length){throw new Error("Bitget 历史分页游标没有向前推进");}
      rows=merge(rows,older);cursor=older[0].t;
      if(page.length<PAGE&&page[0].t*1000>start+TF[tf]*1000){
       const probe=await probeHistoryBoundary(contractOf(instrument),tf,key,cursor,meta);
@@ -408,10 +414,10 @@ export function createGateKlineController({view,instruments,isHidden=()=>false,o
  }
  function repairUniverse(options={skipActive:true,instruments}){
   if(universeRepairPromise){if(options.skipActive===false)universeRepairAgain=options;return universeRepairPromise;}
-  const job=(async()=>{let next=options;do{for(const item of next.instruments||instruments){for(const tf of LABELS){if(destroyed||isHidden())return;if(next.skipActive!==false&&item.symbol===current.symbol&&tf===current.timeframe)continue;try{await repairSeries(item,tf);}catch(error){console.warn("[V13 Gate background repair]",item.symbol,tf,error);}await delay(120);}}next=universeRepairAgain;universeRepairAgain=null;}while(next&&!destroyed&&!isHidden());})().finally(()=>{if(universeRepairPromise===job)universeRepairPromise=null;});
+  const job=(async()=>{let next=options;do{for(const item of next.instruments||instruments){for(const tf of LABELS){if(destroyed||isHidden())return;if(next.skipActive!==false&&item.symbol===current.symbol&&tf===current.timeframe)continue;try{await repairSeries(item,tf);}catch(error){console.warn("[V24 Bitget background repair]",item.symbol,tf,error);}await delay(120);}}next=universeRepairAgain;universeRepairAgain=null;}while(next&&!destroyed&&!isHidden());})().finally(()=>{if(universeRepairPromise===job)universeRepairPromise=null;});
   universeRepairPromise=job;return job;
  }
- async function exportDiagnostics(){const entries=[];for(const item of instruments)for(const tf of LABELS){const key=seriesKey(contractOf(item),tf),[rows,meta]=await Promise.all([readSeries(key),readMeta(key)]);entries.push({symbol:item.symbol,contract:contractOf(item),timeframe:tf,count:rows.length,integrity:integrity(rows,tf,Date.now()+serverOffset),meta});}return {source:"Gate USDT-FUTURES",serverOffset,diagnostics,series:entries};}
+ async function exportDiagnostics(){const entries=[];for(const item of instruments)for(const tf of LABELS){const key=seriesKey(contractOf(item),tf),[rows,meta]=await Promise.all([readSeries(key),readMeta(key)]);entries.push({symbol:item.symbol,contract:contractOf(item),timeframe:tf,count:rows.length,integrity:integrity(rows,tf,Date.now()+serverOffset),meta});}return {source:"Bitget USDT-FUTURES",serverOffset,diagnostics,series:entries};}
  async function isSeriesComplete(instrument,tf){
   if(!LABELS.includes(tf))return false;
   const key=seriesKey(contractOf(instrument),tf),[meta,count]=await Promise.all([readMeta(key),countSeriesRows(key)]);
@@ -422,4 +428,4 @@ export function createGateKlineController({view,instruments,isHidden=()=>false,o
  function destroy(){destroyed=true;selectionToken++;for(const timer of retryTimers.values())clearTimeout(timer);retryTimers.clear();for(const job of repairing.values())void job.catch(()=>{});hotCacheChannel?.close();hotSeriesCache.clear();hotMetaCache.clear();hotEmaCache.clear();}
  return Object.freeze({initialize,select,loadOlderHistory,ingestRealtime,resyncLatest,repairUniverse,repairSeries,isSeriesComplete,exportDiagnostics,destroy,get state(){return Object.freeze({...current,serverOffset,rows:activeRows.length,verified:activeVerified});},get serverOffset(){return serverOffset;},get maintenanceState(){const running=repairing.size>0||ingestQueues.size>0||Boolean(universeRepairPromise);return Object.freeze({known:true,backfillRunning:!initialized||running,backfillRetryPending:retryTimers.size>0,maintenanceRunning:running,maintenancePending:false,maintenanceSuspended:isHidden(),destroyed});}});
 }
-export { LABELS as GATE_TIMEFRAMES, WS_INTERVALS as GATE_WS_INTERVALS, TF as GATE_TIMEFRAME_SECONDS, seriesKey as gateSeriesKey, normalize as normalizeGateCandle, gaps as findGateCandleGaps, aligned as countMisalignedGateCandles, expected as expectedGateCandleStart, align as alignGateCandleBoundary, integrity as checkGateSeriesIntegrity, closedRows as getClosedGateCandles, emaArrays as buildGateEmaArrays };
+export { LABELS as BITGET_TIMEFRAMES, WS_INTERVALS as BITGET_WS_INTERVALS, TF as BITGET_TIMEFRAME_SECONDS, seriesKey as bitgetSeriesKey, normalize as normalizeBitgetCandle, gaps as findBitgetCandleGaps, aligned as countMisalignedBitgetCandles, expected as expectedBitgetCandleStart, align as alignBitgetCandleBoundary, integrity as checkBitgetSeriesIntegrity, closedRows as getClosedBitgetCandles, emaArrays as buildBitgetEmaArrays };
