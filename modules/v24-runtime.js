@@ -1,14 +1,14 @@
 import { createLifecycleScope } from "./shared/lifecycle.js";
-import { INSTRUMENTS, BITGET_CONTRACTS, createSessionQueue } from "./shared/universe-v14.js";
-import { mountV14DrawingTools } from "./drawing-tools/v14-drawing-tools.js";
-import { createPageLifecycle } from "./shared/page-lifecycle-v14.js";
-import { createV24KlineView } from "../kline/v14-kline-view.js";
+import { INSTRUMENTS, BITGET_CONTRACTS, createSessionQueue } from "./shared/universe-v24.js";
+import { mountV24DrawingTools } from "./drawing-tools/v24-drawing-tools.js";
+import { createPageLifecycle } from "./shared/page-lifecycle-v24.js";
+import { createV24KlineView } from "../kline/v24-kline-view.js";
 import { createBitgetKlineController } from "../kline/bitget-kline-controller.js";
 import { createBitgetWebSocketSubscriptions } from "../kline/bitget-websocket-subscriptions.js";
 import { normalizeBitgetCardTicker } from "../cards/bitget-card-ticker.js";
 import { createKlineRotationPause } from "./kline-rotation-pause.js";
 import { createV24BackfillSystem } from "../kline/bitget-backfill-system.js";
-import { createV14MaintenanceCoordinator } from "../kline/v14-maintenance-coordinator.js";
+import { createV24MaintenanceCoordinator } from "../kline/v24-maintenance-coordinator.js";
 
 const lifecycle=createLifecycleScope();
 const app=document.getElementById("app"),rollingFrame=document.getElementById("rolling-cards-frame"),logoFrame=document.getElementById("logo-frame"),timeframeFrame=document.getElementById("timeframe-frame"),klineHost=document.getElementById("kline-host");
@@ -30,7 +30,7 @@ function setInteractionLock(source,active){
  interactionResumeTimer=setTimeout(()=>{interactionResumeTimer=null;if(!destroyed&&!hidden()&&!interactionLocks.size&&!userRotationPaused)scheduleSymbolRotation();},0);
 }
 const view=createV24KlineView({host:klineHost,onInteractionChange:setInteractionLock,onHistoryEdge:()=>{if(controllerReady&&controller)return controller.loadOlderHistory();}});
-const drawingTools=mountV14DrawingTools({app,onModeChange:active=>setInteractionLock("drawing-tools",active)});
+const drawingTools=mountV24DrawingTools({app,onModeChange:active=>setInteractionLock("drawing-tools",active)});
 let drawingRefresh1=null,drawingRefresh2=null;
 function refreshDrawingLayout(){if(destroyed||drawingRefresh1!==null||drawingRefresh2!==null)return;drawingRefresh1=lifecycle.animationFrame(()=>{drawingRefresh1=null;drawingRefresh2=lifecycle.animationFrame(()=>{drawingRefresh2=null;if(!destroyed)drawingTools.refreshLayout();});});}
 lifecycle.listen(window,"resize",refreshDrawingLayout,{passive:true});
@@ -220,7 +220,7 @@ async function boot(){
   for(const [contract,tf,rows,meta] of pendingRealtime.splice(0))void controller.ingestRealtime(contract,tf,rows,meta).catch(error=>console.warn("[V24 Bitget queued realtime write]",error));
   universeReady=true;
   backfill=createV24BackfillSystem({controller,instruments:activeUniverse,isHidden:hidden,onState:state=>{if(state.status==="backfill-series-retry")console.warn("[V24 Bitget backfill]",state);else if(state.status==="backfill-complete")console.info("[V24 Bitget backfill]",state);}});
-  maintenance=createV14MaintenanceCoordinator({controller,backfill,isHidden:hidden});
+  maintenance=createV24MaintenanceCoordinator({controller,backfill,isHidden:hidden});
   if(!hidden())void maintenance.start().catch(error=>console.error("[V24 Bitget backfill start]",error));
   startSymbolRotation();sendLogoState();sendTimeframeState();void refreshAllCardQuotes();
  }catch(error){
@@ -232,7 +232,7 @@ async function boot(){
 window.V24Kline=Object.freeze({
  select:selectSymbol,setTimeframe:switchTimeframe,
  refresh:()=>controller.resyncLatest(),
- repairSeries:(symbol,tf)=>{const item=activeUniverse.find(x=>x.symbol===symbol);if(!item||!TIMEFRAMES.includes(tf))return Promise.reject(new TypeError("Unsupported V14 repair target"));return controller.repairSeries(item,tf,{forceHistory:true});},
+ repairSeries:(symbol,tf)=>{const item=activeUniverse.find(x=>x.symbol===symbol);if(!item||!TIMEFRAMES.includes(tf))return Promise.reject(new TypeError("Unsupported V24 repair target"));return controller.repairSeries(item,tf,{forceHistory:true});},
  exportDiagnostics:()=>controller.exportDiagnostics(),
  get state(){return controllerState();},
  get maintenanceState(){return controller.maintenanceState;},
