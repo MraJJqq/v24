@@ -16,7 +16,7 @@ const crossTabRequests = new Map();
 const concurrency = DEFAULT_CONCURRENCY;
 
 function abortError(signal) {
-  const error = new Error(String(signal?.reason || "Gate request aborted"));
+  const error = new Error(String(signal?.reason || "Bitget request aborted"));
   error.name = "AbortError";
   return error;
 }
@@ -48,7 +48,7 @@ function retryDelay(error, attempt) {
 
 function withCrossTabSlot(work, seriesKey, signal) {
   const slot = slotCursor++ % concurrency;
-  return withKlineNamedLock("vegas-v14-gate-rest-slot-" + slot, work, { signal });
+  return withKlineNamedLock("vegas-v24-bitget-rest-slot-" + slot, work, { signal });
 }
 
 function pump() {
@@ -134,7 +134,7 @@ function enqueue(run, signal, priority, seriesKey) {
 }
 
 /**
- * Shared Gate REST admission, retry and concurrency layer for both K-line engines.
+ * Shared Bitget REST admission, retry and concurrency layer for both K-line engines.
  * The local queue caps one runtime; Web Locks extend the three request slots across
  * same-origin tabs where the browser supports them.
  */
@@ -201,7 +201,7 @@ export function requestGateJSON(url, {
     let lastError;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       if (sharedController.signal.aborted) throw abortError(sharedController.signal);
-      if (!shouldContinue()) throw new Error("Gate request paused");
+      if (!shouldContinue()) throw new Error("Bitget request paused");
       const wall=Date.now(),perf=globalThis.performance,high=Number(perf?.timeOrigin)+Number(perf?.now?.());
       const requestedAt = Number.isFinite(high) && Math.abs(high-wall)<1000 ? high : wall + (Number(perf?.now?.())||0)/1e6;
       try {
@@ -218,15 +218,17 @@ export function requestGateJSON(url, {
               signal: controller.signal
             });
             if (RETRYABLE_STATUS(response.status)) {
-              const error = new Error("Gate HTTP " + response.status);
+              const error = new Error("Bitget HTTP " + response.status);
               error.retryable = true;
               error.retryAfter = response.headers?.get?.("Retry-After") || null;
               throw error;
             }
             if (!response.ok) throw new Error("Gate HTTP " + response.status);
             const body = await response.json();
-            if (!Array.isArray(body)) throw new Error("Gate returned non-array candlesticks");
-            return body;
+            if (body?.code && body.code !== "00000") { const error = new Error("Bitget API " + body.code + ": " + String(body.msg || "request failed")); error.retryable = ["40010","40015","40725","429"].includes(String(body.code)); throw error; }
+            const rows = Array.isArray(body) ? body : body?.data;
+            if (!Array.isArray(rows)) throw new Error("Bitget returned invalid candlestick payload");
+            return rows;
           } finally {
             clearTimeout(timer);
             sharedController.signal.removeEventListener("abort", forwardAbort);
@@ -243,7 +245,7 @@ export function requestGateJSON(url, {
         await sleep(retryDelay(error, attempt), sharedController.signal);
       }
     }
-    throw lastError || new Error("Gate request failed");
+    throw lastError || new Error("Bitget request failed");
   }, sharedController.signal, priority, seriesKey);
   entry.promise = pending;
   entry.task = pending.task;
