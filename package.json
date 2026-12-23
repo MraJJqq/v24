@@ -1,6 +1,6 @@
 {
-  "name": "vegas-v14-gate",
-  "version": "14.0.0",
+  "name": "vegas-v24-bitget",
+  "version": "24.0.0",
   "private": true,
   "type": "module",
   "scripts": {
