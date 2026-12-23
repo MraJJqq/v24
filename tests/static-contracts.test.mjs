@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const read=path=>readFile(new URL("../"+path,import.meta.url),"utf8");
 
-test("V24 preserves V24 presentation lifecycle while using Bitget adapters",async()=>{
+test("V24 presentation lifecycle while using Bitget adapters",async()=>{
  const runtime=await read("modules/v24-runtime.js");
  for(const token of ["createV24KlineView","mountV24DrawingTools","createBitgetKlineController","createBitgetWebSocketSubscriptions","createV24BackfillSystem","pendingRealtime","userRotationPaused=true"])assert.ok(runtime.includes(token),token);
  assert.match(runtime,/api\.bitget\.com\/api\/v2\/mix\/market\/contracts/);
@@ -15,15 +15,17 @@ test("V24 uses Bitget-native timeframes and preserves five-position wheel",async
  assert.match(wheel,/RAW=\['15m','30m','1H','4H','6H'\]/);
  assert.doesNotMatch(wheel,/8H/);
 });
-test("V24 entry point and caches are isolated from V24",async()=>{
- const html=await read("index.html"),controller=await read("kline/bitget-kline-controller.js"),sw=await read("service-worker.js");
+test("V24 entry point and caches are isolated from legacy versions",async()=>{
+ const html=await read("index.html"),controller=await read("kline/bitget-kline-controller.js"),sw=await read("service-worker.js"),boundary=await read("kline/history-boundary-proof.js");
  assert.match(html,/<title>VEGAS V24 · Bitget/);
  assert.match(html,/modules\/v24-runtime\.js/);
  const runtime=await read("modules/v24-runtime.js");assert.match(runtime,/window\.V24Kline/);
  assert.match(controller,/vegas-v24-bitget-cache/);
  assert.match(controller,/bitget-usdt:/);
- assert.doesNotMatch(controller,/vegas-v24|gate-usdt|api\.gateio/);
+ assert.doesNotMatch(controller,/vegas-v14|gate-usdt|api\.gateio/);
  assert.match(sw,/vegas-v24-bitget-static-/);
+ assert.match(boundary,/"6H":28800/);
+ assert.doesNotMatch(boundary,/"8H"/);
 });
 test("Bitget REST uses native API response and 200-row history pages",async()=>{
  const controller=await read("kline/bitget-kline-controller.js"),scheduler=await read("kline/bitget-request-scheduler.js");
