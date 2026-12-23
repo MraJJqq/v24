@@ -43,7 +43,7 @@ lifecycle.listen(document,"keydown",event=>{if(event.code!=="Space"||event.repea
 const BITGET_INSTRUMENTS=INSTRUMENTS.map(item=>Object.freeze({...item,bitgetContract:BITGET_CONTRACTS[item.symbol]}));
 const controllerState=()=>controller?.state||{symbol:"",contract:"",timeframe};
 controller=createBitgetKlineController({view,instruments:activeUniverse,isHidden:hidden,onState:state=>{
- if(state.status==="latest-resync-repair-needed"&&backfill)void backfill.requestRepair(state.symbol,state.timeframe).catch(error=>console.warn("[V14 backfill repair request]",error));
+ if(state.status==="latest-resync-repair-needed"&&backfill)void backfill.requestRepair(state.symbol,state.timeframe).catch(error=>console.warn("[V24 Bitget backfill repair request]",error));
   if(["repair-failed","selection-failed","realtime-gap-repair-failed","realtime-cache-write-failed"].includes(state.status))console.warn("[V24 Bitget]",state);
 }});
 function selectSymbol(symbol){
@@ -112,7 +112,7 @@ async function beginTransition(target){
  if(rotationTimer!==null){clearTimeout(rotationTimer);rotationTimer=null;}
  const symbolChanged=next.symbolIndex!==logoIndex,timeframeChanged=next.timeframe!==timeframe;
  if(!symbolChanged&&timeframeChanged){
-  // V14 timeframe changes are immediate: no fade class and no animation delay.
+  // V24 timeframe changes are immediate: no fade class and no animation delay.
   timeframe=next.timeframe;try{localStorage.setItem(STORAGE,timeframe)}catch{}if(!queuedTarget||queuedTarget.timeframe===timeframe)sendTimeframeState(timeframe);sendLogoTimeframe(timeframe);
   const item=sessionQueue[logoIndex],previousItem=sessionQueue[previousState.symbolIndex];
   let applied=false;
@@ -219,9 +219,9 @@ async function boot(){
   controllerReady=true;
   for(const [contract,tf,rows,meta] of pendingRealtime.splice(0))void controller.ingestRealtime(contract,tf,rows,meta).catch(error=>console.warn("[V24 Bitget queued realtime write]",error));
   universeReady=true;
-  backfill=createV14BackfillSystem({controller,instruments:activeUniverse,isHidden:hidden,onState:state=>{if(state.status==="backfill-series-retry")console.warn("[V14 backfill]",state);else if(state.status==="backfill-complete")console.info("[V14 backfill]",state);}});
+  backfill=createV24BackfillSystem({controller,instruments:activeUniverse,isHidden:hidden,onState:state=>{if(state.status==="backfill-series-retry")console.warn("[V24 Bitget backfill]",state);else if(state.status==="backfill-complete")console.info("[V24 Bitget backfill]",state);}});
   maintenance=createV14MaintenanceCoordinator({controller,backfill,isHidden:hidden});
-  if(!hidden())void maintenance.start().catch(error=>console.error("[V14 backfill start]",error));
+  if(!hidden())void maintenance.start().catch(error=>console.error("[V24 Bitget backfill start]",error));
   startSymbolRotation();sendLogoState();sendTimeframeState();void refreshAllCardQuotes();
  }catch(error){
   controllerReady=true;universeReady=true;console.error("[V24 Bitget boot]",error);
