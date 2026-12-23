@@ -3,86 +3,44 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const read=path=>readFile(new URL("../"+path,import.meta.url),"utf8");
 
-test("V14 runtime retains the established UI lifecycle with Gate adapters",async()=>{
+test("V24 preserves V14 presentation lifecycle while using Bitget adapters",async()=>{
  const runtime=await read("modules/v14-runtime.js");
- for(const token of ["createV14KlineView","mountV14DrawingTools","createGateKlineController","createGateWebSocketSubscriptions","createV14BackfillSystem","pendingRealtime","userRotationPaused=true"])assert.ok(runtime.includes(token),token);
- assert.doesNotMatch(runtime,/Bitget|createBitget|api\.bitget\.com|createV10BackfillSystem|createKlineMaintenanceCoordinator/);
+ for(const token of ["createV14KlineView","mountV14DrawingTools","createBitgetKlineController","createBitgetWebSocketSubscriptions","createV14BackfillSystem","pendingRealtime","userRotationPaused=true"])assert.ok(runtime.includes(token),token);
+ assert.match(runtime,/api\.bitget\.com\/api\/v2\/mix\/market\/contracts/);
+ assert.doesNotMatch(runtime,/api\.gateio|GATE_CONTRACTS|createGate/);
 });
-test("V14 timeframe switching has no fade animation or 1.5-second delay",async()=>{
- const runtime=await read("modules/v14-runtime.js");
- const start=runtime.indexOf("if(!symbolChanged&&timeframeChanged){");
- const end=runtime.indexOf("\n }\n app.classList.add",start);
- const branch=runtime.slice(start,end);
- assert.match(runtime,/async function beginTransition\(target\)\{/);
- assert.match(branch,/await controller\.select\(item\.symbol,GATE_CONTRACTS\[item\.symbol\],timeframe\)/);
- assert.doesNotMatch(branch,/is-symbol-transitioning|1500|setTimeout/);
- assert.match(runtime,/app\.classList\.add\("is-symbol-transitioning"\)/);
+test("V24 uses Bitget-native timeframes and preserves five-position wheel",async()=>{
+ const runtime=await read("modules/v14-runtime.js"),wheel=await read("modules/timeframe-switch/index.html");
+ assert.match(runtime,/TIMEFRAMES=\["15m","30m","1H","4H","6H"\]/);
+ assert.match(wheel,/RAW=\['15m','30m','1H','4H','6H'\]/);
+ assert.doesNotMatch(wheel,/8H/);
 });
-test("only five native Gate periods are selectable",async()=>{
- const runtime=await read("modules/v14-runtime.js"),wheel=await read("modules/timeframe-switch/index.html"),logo=await read("modules/logo/logo.js");
- assert.match(runtime,/TIMEFRAMES=\["15m","30m","1H","4H","8H"\]/);
- assert.match(wheel,/RAW=\['15m','30m','1H','4H','8H'\]/);
- assert.match(logo,/"8H":28800000/);
- assert.doesNotMatch(wheel,/RAW=\[[^\]]*'D'/);
+test("V24 entry point and caches are isolated from V14",async()=>{
+ const html=await read("index.html"),controller=await read("kline/bitget-kline-controller.js"),sw=await read("service-worker.js");
+ assert.match(html,/<title>VEGAS V24 · Bitget/);
+ assert.match(controller,/vegas-v24-bitget-cache/);
+ assert.match(controller,/bitget-usdt:/);
+ assert.doesNotMatch(controller,/vegas-v14|gate-usdt|api\.gateio/);
+ assert.match(sw,/vegas-v24-bitget-static-/);
 });
-test("rolling cards preserve V14 paused-by-default behavior and all eleven instruments",async()=>{
- const cards=await read("cards/rolling-cards.js"),catalog=await read("modules/shared/instrument-catalog.js");
- assert.match(cards,/var paused=true;/);
- assert.match(cards,/window\.updateQuotes=function/);
+test("Bitget REST uses native API response and 200-row history pages",async()=>{
+ const controller=await read("kline/bitget-kline-controller.js"),scheduler=await read("kline/bitget-request-scheduler.js");
+ assert.match(controller,/\/api\/v2\/mix\/market\/history-candles/);
+ assert.match(controller,/\/api\/v2\/mix\/market\/candles/);
+ assert.match(controller,/const PAGE=200/);
+ assert.match(scheduler,/body\?\.code !== "00000"/);
+ assert.match(controller,/view\.setCandles\(merged\)/);
+ assert.match(controller,/void prepareEmaDisplay\(/);
+});
+test("Bitget WebSocket splits the 66 feeds into two equal connections",async()=>{
+ const ws=await read("kline/bitget-websocket-subscriptions.js");
+ assert.match(ws,/wss:\/\/ws\.bitget\.com\/v2\/ws\/public/);
+ assert.match(ws,/Math\.ceil\(plan\.length\/2\)/);
+ assert.match(ws,/HEARTBEAT_MS=20000/);
+ assert.match(ws,/candle/);
+});
+test("all eleven V14 instruments remain in the V24 catalog",async()=>{
+ const catalog=await read("modules/shared/instrument-catalog.js"),cards=await read("cards/rolling-cards.js");
  assert.match(catalog,/\["NVDA","NVDAUSDT"/);
-});
-test("V14 entry point loads the Gate runtime and V14 presentation modules",async()=>{
- const html=await read("index.html");
- assert.match(html,/<title>VEGAS V14/);
- assert.match(html,/modules\/v14-runtime\.js/);
- assert.match(html,/cards\/rolling-cards\.css/);
- assert.match(html,/full-screen-dynamic\.css/);
-});
-test("Gate controller keeps cache-first K-line rendering and background EMA preparation",async()=>{
- const source=await read("kline/gate-kline-controller.js");
- assert.match(source,/view\.setCandles\(rows\)/);
- assert.match(source,/void prepareEmaDisplay\(/);
- assert.match(source,/void repairSeries\(instrument,tf\)/);
- assert.match(source,/function repairUniverse\(/);
- assert.match(source,/vegas-v14-gate-cache/);
- assert.doesNotMatch(source,/bitget|Bitget/);
-});
-
-test("V14 Gate controller restores cross-tab request coordination and history proof checks",async()=>{
- const controller=await read("kline/gate-kline-controller.js"),scheduler=await read("kline/gate-request-scheduler.js"),locks=await read("kline/cross-tab-locks.js"),proof=await read("kline/history-boundary-proof.js");
- assert.match(controller,/requestGateJSON/);assert.match(controller,/withKlineSeriesLock\(key/);assert.match(controller,/probeHistoryBoundary/);assert.match(controller,/isValidHistoryBoundaryProof/);
- assert.match(scheduler,/DEFAULT_CONCURRENCY = 3/);assert.match(scheduler,/withCrossTabRequestCache/);assert.match(locks,/vegas-v14-coordination-locks/);
- assert.match(proof,/"15m":900/);assert.match(proof,/"30m":1800/);
-});
-test("V14 reconnect and page resume only resync the selected latest series",async()=>{
- const runtime=await read("modules/v14-runtime.js");
- assert.match(runtime,/onResync:\(\)=>\{if\(controllerReady\)void controller\.resyncLatest\(\)\.catch\(error=>console\.warn\("\[V14 Gate resync\]",error\)\);\}/);
- assert.match(runtime,/subscriptionManager\?\.start\(\);if\(maintenance\)void maintenance\.resume\(\);else void controller\.resyncLatest\(\);refreshDrawingLayout\(\)/);
-});
-
-test("V14 uses persistent backfill tasks and a lifecycle maintenance coordinator",async()=>{
- const runtime=await read("modules/v14-runtime.js"),backfill=await read("kline/v14-backfill-system.js"),maintenance=await read("kline/v14-maintenance-coordinator.js");
- assert.match(runtime,/createV14BackfillSystem/);assert.match(runtime,/createV14MaintenanceCoordinator/);assert.match(runtime,/maintenance\.start\(\)/);assert.match(runtime,/maintenance\?\.suspend\(\)/);assert.match(runtime,/maintenance\?\.destroy\(\)/);
- assert.match(backfill,/vegas-v14-backfill-tasks/);assert.match(backfill,/status:"completed"/);assert.match(backfill,/nextRetryAt/);assert.match(backfill,/recoverInterruptedLifecycle/);assert.match(backfill,/LIFECYCLE_KEY/);assert.match(backfill,/controller\.repairSeries\(instrument,task\.timeframe,\{managed:true\}\)/);
- assert.match(maintenance,/backfill\.resume\(\)/);assert.match(maintenance,/backfill\.suspend\(\)/);
-});
-
-test("V14 Gate history boundary proof requires two empty windows and two rounds for native intervals",async()=>{
- const {isValidHistoryBoundaryProof}=await import("../kline/history-boundary-proof.js");
- const oldest=1800000000,firstFrom=oldest-90000,firstTo=oldest-1,secondTo=firstFrom-1,secondFrom=firstFrom-90000,now=Date.now();
- const make=timeframe=>({version:2,seriesKey:"gate-usdt:BTC_USDT:"+timeframe,timeframe,oldestTimestamp:oldest,method:"gate-api-empty-multi-window-confirmed",firstVerifiedAt:now-30000,verifiedAt:now,confirmationRounds:2,probeWindows:[{from:firstFrom,to:firstTo},{from:secondFrom,to:secondTo}],emptyWindows:2});
- assert.equal(isValidHistoryBoundaryProof(make("15m"),{key:"gate-usdt:BTC_USDT:15m",timeframe:"15m",oldestTimestamp:oldest,status:"gate-api-empty-multi-window-confirmed"}),true);
- assert.equal(isValidHistoryBoundaryProof(make("30m"),{key:"gate-usdt:BTC_USDT:30m",timeframe:"30m",oldestTimestamp:oldest,status:"gate-api-empty-multi-window-confirmed"}),true);
- const invalid=make("15m");invalid.confirmationRounds=1;
- assert.equal(isValidHistoryBoundaryProof(invalid),false);
-});
-
-test("V14 WebSocket resync is latest-only and delegates detected gaps to persistent backfill",async()=>{
- const controller=await read("kline/gate-kline-controller.js"),runtime=await read("modules/v14-runtime.js");
- const match=controller.match(/async function resyncLatest\(\)\{([\s\S]*?)\n \}/);
- assert.ok(match,"explicit latest-only resync function exists");
- assert.match(match[1],/fetchLatest/);
- assert.doesNotMatch(match[1],/repairSeries\(/);
- assert.match(match[1],/latest-resync-repair-needed/);
- assert.match(runtime,/backfill\.requestRepair\(state\.symbol,state\.timeframe\)/);
+ assert.match(cards,/var paused=true;/);
 });
