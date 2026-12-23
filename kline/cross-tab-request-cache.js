@@ -1,6 +1,6 @@
 import { withKlineNamedLock } from "./cross-tab-locks.js";
 
-const CHANNEL_NAME = "vegas-v14-gate-inflight";
+const CHANNEL_NAME = "vegas-v24-bitget-gate-inflight";
 const localActive = new Map();
 const pendingJoiners = new Map();
 const waiters = new Map();
@@ -63,7 +63,7 @@ function abortError(signal) {
 export async function withCrossTabRequestCache(key, work, signal, recoveryAttempt = 0) {
   if (signal?.aborted) throw abortError(signal);
   const requestKey = String(key);
-  const lockName = "vegas-v14-gate-request-" + requestKey;
+  const lockName = "vegas-v24-bitget-gate-request-" + requestKey;
 
   if (!channel) {
     return withKlineNamedLock(lockName, () => work(signal), { signal });
