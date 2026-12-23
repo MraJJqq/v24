@@ -82,7 +82,7 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
  const hotCacheChannel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("vegas-v24-bitget-cache-v1"):null;
  if(hotCacheChannel)hotCacheChannel.onmessage=event=>{const key=event.data?.key;if(typeof key==="string"){hotSeriesCache.delete(key);hotMetaCache.delete(key);hotEmaCache.delete(key)}};
  function invalidateHotCaches(key){hotSeriesCache.delete(key);hotMetaCache.delete(key);try{hotCacheChannel?.postMessage({key})}catch(_){}}
- const emit=(status,extra={})=>{try{onState({status,...extra})}catch(error){console.warn("[V14 Bitget state]",error)}};
+ const emit=(status,extra={})=>{try{onState({status,...extra})}catch(error){console.warn("[V24 Bitget state]",error)}};
  const db=()=>{if(dbPromise)return dbPromise;dbPromise=new Promise((resolve,reject)=>{const request=indexedDB.open("vegas-v24-bitget-cache",2);request.onupgradeneeded=()=>{const d=request.result;if(!d.objectStoreNames.contains("candles")){const s=d.createObjectStore("candles",{keyPath:["key","t"]});s.createIndex("series","key",{unique:false});}if(!d.objectStoreNames.contains("meta"))d.createObjectStore("meta",{keyPath:"key"});if(!d.objectStoreNames.contains("ema"))d.createObjectStore("ema",{keyPath:"key"});};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});return dbPromise;};
  async function request(_path,params={},signal,priority="history"){
   diagnostics.restRequests++;
@@ -95,7 +95,7 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
   url.searchParams.set("granularity",String(params.interval||""));
   url.searchParams.set("limit",String(PAGE));
   if(historical){url.searchParams.set("startTime",String(Math.trunc(Number(params.from)*1000)));url.searchParams.set("endTime",String(Math.trunc(Number(params.to)*1000)));}
-  const result=await requestGateJSON(url.toString(),{signal,priority,seriesKey:key,shouldContinue:()=>!destroyed&&!isHidden()});
+  const result=await requestBitgetJSON(url.toString(),{signal,priority,seriesKey:key,shouldContinue:()=>!destroyed&&!isHidden()});
   if(!Array.isArray(result.rows))throw new Error("Bitget API payload invalid");
   return result.rows;
  }
@@ -219,7 +219,7 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
   if(recovered.length)return {rows:recovered};
   const probeWindows=[{from:firstFrom,to:firstTo},{from:secondFrom,to:secondTo}],previous=meta?.historyBoundaryCandidate,now=Date.now();
   const same=previous?.seriesKey===key&&previous?.timeframe===tf&&previous?.oldestTimestamp===oldest&&Array.isArray(previous.probeWindows)&&previous.probeWindows.length===2&&previous.probeWindows.every((window,index)=>window.from===probeWindows[index].from&&window.to===probeWindows[index].to);
-  if(same&&Number.isFinite(previous.firstCheckedAt)&&now-previous.firstCheckedAt>=30000)return {proof:{version:2,seriesKey:key,timeframe:tf,oldestTimestamp:oldest,method:"gate-api-empty-multi-window-confirmed",firstVerifiedAt:previous.firstCheckedAt,verifiedAt:now,confirmationRounds:2,probeWindows,emptyWindows:2},status:"gate-api-empty-multi-window-confirmed"};
+  if(same&&Number.isFinite(previous.firstCheckedAt)&&now-previous.firstCheckedAt>=30000)return {proof:{version:2,seriesKey:key,timeframe:tf,oldestTimestamp:oldest,method:"bitget-api-empty-multi-window-confirmed",firstVerifiedAt:previous.firstCheckedAt,verifiedAt:now,confirmationRounds:2,probeWindows,emptyWindows:2},status:"bitget-api-empty-multi-window-confirmed"};
   return {candidate:{version:1,seriesKey:key,timeframe:tf,oldestTimestamp:oldest,firstCheckedAt:same?previous.firstCheckedAt:now,probeWindows},pending:true};
  }
  async function repairSeries(instrument,tf,{forceHistory=false,managed=false}={}){
