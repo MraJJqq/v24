@@ -19,7 +19,7 @@ test("Bitget REST and WebSocket candle arrays normalize timestamp and OHLCV fiel
 test("Bitget native intervals use 15m, 30m, 1H, 4H and 6H",()=>{
  assert.deepEqual(BITGET_TIMEFRAMES,["15m","30m","1H","4H","6H"]);
  const now=Date.UTC(2026,11,23,16,34,56);
- for(const tf of BITGET_TIMEFRAMES)const offset=tf==="6H"?28800:0;assert.equal((expectedBitgetCandleStart(tf,now)+offset)%({ "15m":900,"30m":1800,"1H":3600,"4H":14400,"6H":21600 }[tf]),0);
+ for(const tf of BITGET_TIMEFRAMES){const offset=tf==="6H"?28800:0;assert.equal((expectedBitgetCandleStart(tf,now)+offset)%({ "15m":900,"30m":1800,"1H":3600,"4H":14400,"6H":21600 }[tf]),0);}
 });
 test("Bitget gap detector identifies missing native candles",()=>{
  const rows=[{t:100000,o:1,h:1,l:1,c:1,v:0,q:0},{t:100000+3*3600,o:1,h:1,l:1,c:1,v:0,q:0}];
