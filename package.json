@@ -1,0 +1,12 @@
+{
+  "name": "vegas-v14-gate",
+  "version": "14.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.4"
+  }
+}
