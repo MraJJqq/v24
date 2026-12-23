@@ -84,7 +84,7 @@ async function refreshAllCardQuotes(){
  }catch(error){console.warn("[V24 Bitget card initial REST]",String(error))}
 }
 function startMarketSubscriptions(){
- if(subscriptionManager)return;
+ if(subscriptionManager||!activeUniverse.length){if(!activeUniverse.length)console.warn("[V24 Bitget] no configured contracts are currently supported by Bitget");return;}
  subscriptionManager=createBitgetWebSocketSubscriptions({
   instruments:activeUniverse,
   onCandle:(contract,tf,rows,meta)=>{
