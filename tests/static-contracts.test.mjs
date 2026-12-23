@@ -5,7 +5,7 @@ const read=path=>readFile(new URL("../"+path,import.meta.url),"utf8");
 
 test("V24 preserves V14 presentation lifecycle while using Bitget adapters",async()=>{
  const runtime=await read("modules/v14-runtime.js");
- for(const token of ["createV14KlineView","mountV14DrawingTools","createBitgetKlineController","createBitgetWebSocketSubscriptions","createV14BackfillSystem","pendingRealtime","userRotationPaused=true"])assert.ok(runtime.includes(token),token);
+ for(const token of ["createV14KlineView","mountV14DrawingTools","createBitgetKlineController","createBitgetWebSocketSubscriptions","createV24BackfillSystem","pendingRealtime","userRotationPaused=true"])assert.ok(runtime.includes(token),token);
  assert.match(runtime,/api\.bitget\.com\/api\/v2\/mix\/market\/contracts/);
  assert.doesNotMatch(runtime,/api\.gateio|GATE_CONTRACTS|createGate/);
 });
