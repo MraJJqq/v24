@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const read=path=>readFile(new URL("../"+path,import.meta.url),"utf8");
 
-test("V24 preserves V14 presentation lifecycle while using Bitget adapters",async()=>{
+test("V24 preserves V24 presentation lifecycle while using Bitget adapters",async()=>{
  const runtime=await read("modules/v24-runtime.js");
- for(const token of ["createV24KlineView","mountV14DrawingTools","createBitgetKlineController","createBitgetWebSocketSubscriptions","createV24BackfillSystem","pendingRealtime","userRotationPaused=true"])assert.ok(runtime.includes(token),token);
+ for(const token of ["createV24KlineView","mountV24DrawingTools","createBitgetKlineController","createBitgetWebSocketSubscriptions","createV24BackfillSystem","pendingRealtime","userRotationPaused=true"])assert.ok(runtime.includes(token),token);
  assert.match(runtime,/api\.bitget\.com\/api\/v2\/mix\/market\/contracts/);
  assert.doesNotMatch(runtime,/api\.gateio|GATE_CONTRACTS|createGate/);
 });
@@ -15,14 +15,14 @@ test("V24 uses Bitget-native timeframes and preserves five-position wheel",async
  assert.match(wheel,/RAW=\['15m','30m','1H','4H','6H'\]/);
  assert.doesNotMatch(wheel,/8H/);
 });
-test("V24 entry point and caches are isolated from V14",async()=>{
+test("V24 entry point and caches are isolated from V24",async()=>{
  const html=await read("index.html"),controller=await read("kline/bitget-kline-controller.js"),sw=await read("service-worker.js");
  assert.match(html,/<title>VEGAS V24 · Bitget/);
  assert.match(html,/modules\/v24-runtime\.js/);
  const runtime=await read("modules/v24-runtime.js");assert.match(runtime,/window\.V24Kline/);
  assert.match(controller,/vegas-v24-bitget-cache/);
  assert.match(controller,/bitget-usdt:/);
- assert.doesNotMatch(controller,/vegas-v14|gate-usdt|api\.gateio/);
+ assert.doesNotMatch(controller,/vegas-v24|gate-usdt|api\.gateio/);
  assert.match(sw,/vegas-v24-bitget-static-/);
 });
 test("Bitget REST uses native API response and 200-row history pages",async()=>{
@@ -41,7 +41,7 @@ test("Bitget WebSocket splits the 66 feeds into two equal connections",async()=>
  assert.match(ws,/HEARTBEAT_MS=20000/);
  assert.match(ws,/candle/);
 });
-test("all eleven V14 instruments remain in the V24 catalog",async()=>{
+test("all eleven V24 instruments remain in the V24 catalog",async()=>{
  const catalog=await read("modules/shared/instrument-catalog.js"),cards=await read("cards/rolling-cards.js");
  assert.match(catalog,/\["NVDA","NVDAUSDT"/);
  assert.match(cards,/var paused=true;/);
