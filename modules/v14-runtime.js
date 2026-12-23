@@ -7,7 +7,7 @@ import { createBitgetKlineController } from "../kline/bitget-kline-controller.js
 import { createBitgetWebSocketSubscriptions } from "../kline/bitget-websocket-subscriptions.js";
 import { normalizeBitgetCardTicker } from "../cards/bitget-card-ticker.js";
 import { createKlineRotationPause } from "./kline-rotation-pause.js";
-import { createV14BackfillSystem } from "../kline/v14-backfill-system.js";
+import { createV24BackfillSystem } from "../kline/bitget-backfill-system.js";
 import { createV14MaintenanceCoordinator } from "../kline/v14-maintenance-coordinator.js";
 
 const lifecycle=createLifecycleScope();
