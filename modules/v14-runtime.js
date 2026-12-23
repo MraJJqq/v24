@@ -1,18 +1,18 @@
 import { createLifecycleScope } from "./shared/lifecycle.js";
-import { INSTRUMENTS, GATE_CONTRACTS, createSessionQueue } from "./shared/universe-v14.js";
+import { INSTRUMENTS, BITGET_CONTRACTS, createSessionQueue } from "./shared/universe-v14.js";
 import { mountV14DrawingTools } from "./drawing-tools/v14-drawing-tools.js";
 import { createPageLifecycle } from "./shared/page-lifecycle-v14.js";
 import { createV14KlineView } from "../kline/v14-kline-view.js";
-import { createGateKlineController } from "../kline/gate-kline-controller.js";
-import { createGateWebSocketSubscriptions } from "../kline/gate-websocket-subscriptions.js";
-import { normalizeGateCardTicker } from "../cards/gate-card-ticker.js";
+import { createBitgetKlineController } from "../kline/bitget-kline-controller.js";
+import { createBitgetWebSocketSubscriptions } from "../kline/bitget-websocket-subscriptions.js";
+import { normalizeBitgetCardTicker } from "../cards/bitget-card-ticker.js";
 import { createKlineRotationPause } from "./kline-rotation-pause.js";
 import { createV14BackfillSystem } from "../kline/v14-backfill-system.js";
 import { createV14MaintenanceCoordinator } from "../kline/v14-maintenance-coordinator.js";
 
 const lifecycle=createLifecycleScope();
 const app=document.getElementById("app"),rollingFrame=document.getElementById("rolling-cards-frame"),logoFrame=document.getElementById("logo-frame"),timeframeFrame=document.getElementById("timeframe-frame"),klineHost=document.getElementById("kline-host");
-const STORAGE="vegas-v14-selected-timeframe",RANDOM_START="vegas-v14-last-random-start",TIMEFRAMES=["15m","30m","1H","4H","8H"];
+const STORAGE="vegas-v14-selected-timeframe",RANDOM_START="vegas-v14-last-random-start",TIMEFRAMES=["15m","30m","1H","4H","6H"];
 let timeframe="4H",destroyed=false,logoIndex=0,rotationTimer=null,transitionTimer=null,interactionResumeTimer=null,userRotationPaused=true,transitionActive=false,activeTarget=null,queuedTarget=null,transitionRun=0,pageLifecycle=null,subscriptionManager=null,controller=null,backfill=null,maintenance=null,activeUniverse=INSTRUMENTS,universeReady=false,controllerReady=false,pendingRealtime=[];
 const interactionLocks=new Set();
 let sessionQueue=[...createSessionQueue()],previous="";
@@ -40,20 +40,20 @@ if(window.visualViewport)lifecycle.listen(window.visualViewport,"resize",refresh
 function setUserRotationPaused(paused){if(userRotationPaused===paused)return;userRotationPaused=paused;if(paused){if(rotationTimer!==null){clearTimeout(rotationTimer);rotationTimer=null;}if(interactionResumeTimer!==null){clearTimeout(interactionResumeTimer);interactionResumeTimer=null;}return;}if(!destroyed&&!hidden()&&!interactionLocks.size&&!transitionActive)scheduleSymbolRotation();}
 const rotationPause=createKlineRotationPause({target:klineHost,onToggle:()=>setUserRotationPaused(!userRotationPaused)});
 lifecycle.listen(document,"keydown",event=>{if(event.code!=="Space"||event.repeat)return;const t=event.target;if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))return;event.preventDefault();setUserRotationPaused(!userRotationPaused);},{capture:true,passive:false});
-const GATE_INSTRUMENTS=INSTRUMENTS.map(item=>Object.freeze({...item,gateContract:GATE_CONTRACTS[item.symbol]}));
+const BITGET_INSTRUMENTS=INSTRUMENTS.map(item=>Object.freeze({...item,bitgetContract:BITGET_CONTRACTS[item.symbol]}));
 const controllerState=()=>controller?.state||{symbol:"",contract:"",timeframe};
-controller=createGateKlineController({view,instruments:GATE_INSTRUMENTS,isHidden:hidden,onState:state=>{
+controller=createBitgetKlineController({view,instruments:BITGET_INSTRUMENTS,isHidden:hidden,onState:state=>{
  if(state.status==="latest-resync-repair-needed"&&backfill)void backfill.requestRepair(state.symbol,state.timeframe).catch(error=>console.warn("[V14 backfill repair request]",error));
-  if(["repair-failed","selection-failed","realtime-gap-repair-failed","realtime-cache-write-failed"].includes(state.status))console.warn("[V14 Gate]",state);
+  if(["repair-failed","selection-failed","realtime-gap-repair-failed","realtime-cache-write-failed"].includes(state.status))console.warn("[V14 Bitget]",state);
 }});
 function selectSymbol(symbol){
- const item=activeUniverse.find(x=>x.symbol===symbol),contract=GATE_CONTRACTS[symbol];
+ const item=activeUniverse.find(x=>x.symbol===symbol),contract=BITGET_CONTRACTS[symbol];
  if(!item||!contract)return Promise.resolve(false);
  drawingTools.setSymbol(symbol);return controller.select(symbol,contract,timeframe);
 }
 const cardWsTickerAt=new Map();
 function publishCardQuote(contract,row,source="ws"){
- const quote=normalizeGateCardTicker({...row,contract}),item=INSTRUMENTS.find(value=>GATE_CONTRACTS[value.symbol]===contract);
+ const quote=normalizeBitgetCardTicker({...row,symbol:contract}),item=INSTRUMENTS.find(value=>BITGET_CONTRACTS[value.symbol]===contract);
  if(!item||!quote)return false;
  if(source==="ws")cardWsTickerAt.set(contract,Date.now());
  else if(Date.now()-(cardWsTickerAt.get(contract)||0)<15000)return false;
@@ -65,38 +65,38 @@ async function refreshCardQuote(item){
  if(!item||hidden()||cardQuoteRequests.has(item.symbol))return;
  cardQuoteRequests.add(item.symbol);
  try{
-  const response=await fetch("https://api.gateio.ws/api/v4/futures/usdt/tickers",{cache:"no-store",headers:{Accept:"application/json"}});
-  if(!response.ok)throw new Error("Gate ticker HTTP "+response.status);
-  const rows=await response.json();if(!Array.isArray(rows))throw new Error("Gate ticker payload invalid");
-  const contract=GATE_CONTRACTS[item.symbol],row=rows.find(value=>String(value.contract||"")===contract);
-  if(!publishCardQuote(contract,row,"rest"))throw new Error("Gate ticker payload invalid");
- }catch(error){console.warn("[V14 Gate card REST fallback]",item.symbol,String(error))}
+  const response=await fetch("https://api.bitget.com/api/v2/mix/market/tickers?productType=USDT-FUTURES",{cache:"no-store",headers:{Accept:"application/json"}});
+  if(!response.ok)throw new Error("Bitget ticker HTTP "+response.status);
+  const payload=await response.json(),rows=payload?.data;if(payload?.code!=="00000"||!Array.isArray(rows))throw new Error("Bitget ticker payload invalid");
+  const contract=BITGET_CONTRACTS[item.symbol],row=rows.find(value=>String(value.symbol||"")===contract);
+  if(!publishCardQuote(contract,row,"rest"))throw new Error("Bitget ticker payload invalid");
+ }catch(error){console.warn("[V14 Bitget card REST fallback]",item.symbol,String(error))}
  finally{cardQuoteRequests.delete(item.symbol)}
 }
 async function refreshAllCardQuotes(){
  if(hidden())return;
  try{
-  const response=await fetch("https://api.gateio.ws/api/v4/futures/usdt/tickers",{cache:"no-store",headers:{Accept:"application/json"}});
-  if(!response.ok)throw new Error("Gate tickers HTTP "+response.status);
-  const rows=await response.json();if(!Array.isArray(rows))throw new Error("Gate tickers payload invalid");
-  const byContract=new Map(rows.map(row=>[String(row.contract||""),row]));
-  for(const item of INSTRUMENTS)publishCardQuote(GATE_CONTRACTS[item.symbol],byContract.get(GATE_CONTRACTS[item.symbol]),"rest");
- }catch(error){console.warn("[V14 Gate card initial REST]",String(error))}
+  const response=await fetch("https://api.bitget.com/api/v2/mix/market/tickers?productType=USDT-FUTURES",{cache:"no-store",headers:{Accept:"application/json"}});
+  if(!response.ok)throw new Error("Bitget tickers HTTP "+response.status);
+  const payload=await response.json(),rows=payload?.data;if(payload?.code!=="00000"||!Array.isArray(rows))throw new Error("Bitget tickers payload invalid");
+  const byContract=new Map(rows.map(row=>[String(row.symbol||""),row]));
+  for(const item of INSTRUMENTS)publishCardQuote(BITGET_CONTRACTS[item.symbol],byContract.get(BITGET_CONTRACTS[item.symbol]),"rest");
+ }catch(error){console.warn("[V14 Bitget card initial REST]",String(error))}
 }
 function startMarketSubscriptions(){
  if(subscriptionManager)return;
- subscriptionManager=createGateWebSocketSubscriptions({
-  instruments:GATE_INSTRUMENTS,
+ subscriptionManager=createBitgetWebSocketSubscriptions({
+  instruments:BITGET_INSTRUMENTS,
   onCandle:(contract,tf,rows,meta)=>{
    if(!controllerReady){if(pendingRealtime.length>=500)pendingRealtime.shift();pendingRealtime.push([contract,tf,rows,meta]);return}
-   void controller.ingestRealtime(contract,tf,rows,meta).catch(error=>console.warn("[V14 Gate realtime write]",error));
+   void controller.ingestRealtime(contract,tf,rows,meta).catch(error=>console.warn("[V14 Bitget realtime write]",error));
   },
   onTicker:(contract,row)=>publishCardQuote(contract,row),
-  onTickerStale:contract=>{const item=INSTRUMENTS.find(value=>GATE_CONTRACTS[value.symbol]===contract);if(item)void refreshCardQuote(item);},
-  onResync:()=>{if(controllerReady)void controller.resyncLatest().catch(error=>console.warn("[V14 Gate resync]",error));},
+  onTickerStale:contract=>{const item=INSTRUMENTS.find(value=>BITGET_CONTRACTS[value.symbol]===contract);if(item)void refreshCardQuote(item);},
+  onResync:()=>{if(controllerReady)void controller.resyncLatest().catch(error=>console.warn("[V14 Bitget resync]",error));},
   isHidden:hidden,
   onState:state=>{
-   if(["websocket-subscribe-failed","websocket-subscribe-ack-timeout","websocket-heartbeat-timeout","websocket-reconnect-scheduled","websocket-ticker-stale"].includes(state.status))console.warn("[V14 Gate WS]",state);
+   if(["websocket-subscribe-failed","websocket-subscribe-ack-timeout","websocket-heartbeat-timeout","websocket-reconnect-scheduled","websocket-ticker-stale"].includes(state.status))console.warn("[V14 Bitget WS]",state);
   }
  });
  if(!hidden())subscriptionManager.start();
@@ -116,14 +116,14 @@ async function beginTransition(target){
   timeframe=next.timeframe;try{localStorage.setItem(STORAGE,timeframe)}catch{}if(!queuedTarget||queuedTarget.timeframe===timeframe)sendTimeframeState(timeframe);sendLogoTimeframe(timeframe);
   const item=sessionQueue[logoIndex],previousItem=sessionQueue[previousState.symbolIndex];
   let applied=false;
-  try{applied=await controller.select(item.symbol,GATE_CONTRACTS[item.symbol],timeframe);}
+  try{applied=await controller.select(item.symbol,BITGET_CONTRACTS[item.symbol],timeframe);}
   catch(error){console.warn("[V14] timeframe selection failed",error);}
   if(destroyed||hidden()||run!==transitionRun)return;
   const selected=controllerState();
-  const committed=applied===true&&selected.symbol===item.symbol&&selected.contract===GATE_CONTRACTS[item.symbol]&&selected.timeframe===timeframe;
+  const committed=applied===true&&selected.symbol===item.symbol&&selected.contract===BITGET_CONTRACTS[item.symbol]&&selected.timeframe===timeframe;
   if(!committed){
    console.warn("[V14] timeframe selection not committed; restoring previous timeframe",{
-    expected:{symbol:item.symbol,contract:GATE_CONTRACTS[item.symbol],timeframe},
+    expected:{symbol:item.symbol,contract:BITGET_CONTRACTS[item.symbol],timeframe},
     actual:{symbol:selected.symbol,contract:selected.contract,timeframe:selected.timeframe},
     selectionApplied:applied
    });
@@ -131,8 +131,8 @@ async function beginTransition(target){
    sendTimeframeState(timeframe);sendLogoTimeframe(timeframe);
    if(previousItem){
     try{
-     const restored=await controller.select(previousItem.symbol,GATE_CONTRACTS[previousItem.symbol],timeframe),state=controllerState();
-     if(restored!==true||state.symbol!==previousItem.symbol||state.contract!==GATE_CONTRACTS[previousItem.symbol]||state.timeframe!==timeframe){
+     const restored=await controller.select(previousItem.symbol,BITGET_CONTRACTS[previousItem.symbol],timeframe),state=controllerState();
+     if(restored!==true||state.symbol!==previousItem.symbol||state.contract!==BITGET_CONTRACTS[previousItem.symbol]||state.timeframe!==timeframe){
       console.warn("[V14] previous timeframe restore not committed",{restored,actual:state});
      }
     }catch(error){console.warn("[V14] previous timeframe restore failed",error);}
@@ -152,12 +152,12 @@ async function beginTransition(target){
   if(timeframeChanged){timeframe=next.timeframe;try{localStorage.setItem(STORAGE,timeframe)}catch{}if(!queuedTarget||queuedTarget.timeframe===timeframe)sendTimeframeState(timeframe);sendLogoTimeframe(timeframe);}
   const item=sessionQueue[logoIndex];
   if(symbolChanged)drawingTools.setSymbol(item.symbol);
-  let selected=false;try{selected=await controller.select(item.symbol,GATE_CONTRACTS[item.symbol],timeframe);}catch(error){console.warn("[V14] selection failed",error);}
+  let selected=false;try{selected=await controller.select(item.symbol,BITGET_CONTRACTS[item.symbol],timeframe);}catch(error){console.warn("[V14] selection failed",error);}
   if(destroyed||hidden()||run!==transitionRun)return;
-  const state=controllerState(),selectionCommitted=state.symbol===item.symbol&&state.contract===GATE_CONTRACTS[item.symbol]&&state.timeframe===timeframe;
+  const state=controllerState(),selectionCommitted=state.symbol===item.symbol&&state.contract===BITGET_CONTRACTS[item.symbol]&&state.timeframe===timeframe;
   if(!selectionCommitted){
    const prior=sessionQueue[previousState.symbolIndex];logoIndex=previousState.symbolIndex;timeframe=previousState.timeframe;try{localStorage.setItem(STORAGE,timeframe)}catch{}sendLogoState(logoIndex,timeframe);sendTimeframeState(timeframe);if(prior)drawingTools.setSymbol(prior.symbol);
-   if(prior)await controller.select(prior.symbol,GATE_CONTRACTS[prior.symbol],timeframe);
+   if(prior)await controller.select(prior.symbol,BITGET_CONTRACTS[prior.symbol],timeframe);
   }else if(!selected)console.warn("[V14] selected cache displayed, integrity repair remains pending");
   if(destroyed||hidden()||run!==transitionRun)return;
   app.classList.remove("is-symbol-transitioning");
@@ -200,31 +200,31 @@ async function boot(){
   await controller.initialize();
   let supported=INSTRUMENTS;
   try{
-   const response=await fetch("https://api.gateio.ws/api/v4/futures/usdt/contracts",{cache:"no-store",headers:{Accept:"application/json"}});
-   if(!response.ok)throw new Error("Gate contracts HTTP "+response.status);
-   const rows=await response.json();if(!Array.isArray(rows))throw new Error("Gate contracts payload invalid");
+   const response=await fetch("https://api.bitget.com/api/v2/mix/market/contracts?productType=USDT-FUTURES",{cache:"no-store",headers:{Accept:"application/json"}});
+   if(!response.ok)throw new Error("Bitget contracts HTTP "+response.status);
+   const rows=await response.json();if(!Array.isArray(rows))throw new Error("Bitget contracts payload invalid");
    const available=new Set(rows.map(item=>String(item.name||"")));
-   supported=INSTRUMENTS.filter(item=>available.has(GATE_CONTRACTS[item.symbol]));
-   const unsupported=INSTRUMENTS.filter(item=>!available.has(GATE_CONTRACTS[item.symbol]));
-   if(unsupported.length)console.warn("[V14] Gate unsupported contracts",unsupported.map(x=>GATE_CONTRACTS[x.symbol]));
-   if(!supported.length)throw new Error("Gate returned no configured contracts");
-  }catch(error){console.warn("[V14] Gate contract-list validation unavailable; using configured contracts",String(error));supported=INSTRUMENTS;}
-  activeUniverse=supported.map(item=>Object.freeze({...item,gateContract:GATE_CONTRACTS[item.symbol]}));
-  const selectedIndex=sessionQueue.findIndex(item=>GATE_CONTRACTS[item.symbol]===controllerState().contract&&supported.some(x=>x.symbol===item.symbol));
+   supported=INSTRUMENTS.filter(item=>available.has(BITGET_CONTRACTS[item.symbol]));
+   const unsupported=INSTRUMENTS.filter(item=>!available.has(BITGET_CONTRACTS[item.symbol]));
+   if(unsupported.length)console.warn("[V14] Bitget unsupported contracts",unsupported.map(x=>BITGET_CONTRACTS[x.symbol]));
+   if(!supported.length)throw new Error("Bitget returned no configured contracts");
+  }catch(error){console.warn("[V14] Bitget contract-list validation unavailable; using configured contracts",String(error));supported=INSTRUMENTS;}
+  activeUniverse=supported.map(item=>Object.freeze({...item,bitgetContract:BITGET_CONTRACTS[item.symbol]}));
+  const selectedIndex=sessionQueue.findIndex(item=>BITGET_CONTRACTS[item.symbol]===controllerState().contract&&supported.some(x=>x.symbol===item.symbol));
   const initial=selectedIndex>=0?selectedIndex:sessionQueue.findIndex(item=>supported.some(x=>x.symbol===item.symbol));
   if(initial>=0){
    logoIndex=initial;const item=sessionQueue[initial];
-   if(controllerState().contract!==GATE_CONTRACTS[item.symbol]&&!hidden()){drawingTools.setSymbol(item.symbol);await selectSymbol(item.symbol);}
+   if(controllerState().contract!==BITGET_CONTRACTS[item.symbol]&&!hidden()){drawingTools.setSymbol(item.symbol);await selectSymbol(item.symbol);}
   }
   controllerReady=true;
-  for(const [contract,tf,rows,meta] of pendingRealtime.splice(0))void controller.ingestRealtime(contract,tf,rows,meta).catch(error=>console.warn("[V14 Gate queued realtime write]",error));
+  for(const [contract,tf,rows,meta] of pendingRealtime.splice(0))void controller.ingestRealtime(contract,tf,rows,meta).catch(error=>console.warn("[V14 Bitget queued realtime write]",error));
   universeReady=true;
   backfill=createV14BackfillSystem({controller,instruments:activeUniverse,isHidden:hidden,onState:state=>{if(state.status==="backfill-series-retry")console.warn("[V14 backfill]",state);else if(state.status==="backfill-complete")console.info("[V14 backfill]",state);}});
   maintenance=createV14MaintenanceCoordinator({controller,backfill,isHidden:hidden});
   if(!hidden())void maintenance.start().catch(error=>console.error("[V14 backfill start]",error));
   startSymbolRotation();sendLogoState();sendTimeframeState();void refreshAllCardQuotes();
  }catch(error){
-  controllerReady=true;universeReady=true;console.error("[V14 Gate boot]",error);
+  controllerReady=true;universeReady=true;console.error("[V14 Bitget boot]",error);
   for(const [contract,tf,rows,meta] of pendingRealtime.splice(0))void controller.ingestRealtime(contract,tf,rows,meta).catch(()=>{});
   if(!hidden())startSymbolRotation();
  }
@@ -232,11 +232,11 @@ async function boot(){
 window.V14Kline=Object.freeze({
  select:selectSymbol,setTimeframe:switchTimeframe,
  refresh:()=>controller.resyncLatest(),
- repairSeries:(symbol,tf)=>{const item=GATE_INSTRUMENTS.find(x=>x.symbol===symbol);if(!item||!TIMEFRAMES.includes(tf))return Promise.reject(new TypeError("Unsupported V14 repair target"));return controller.repairSeries(item,tf,{forceHistory:true});},
+ repairSeries:(symbol,tf)=>{const item=BITGET_INSTRUMENTS.find(x=>x.symbol===symbol);if(!item||!TIMEFRAMES.includes(tf))return Promise.reject(new TypeError("Unsupported V14 repair target"));return controller.repairSeries(item,tf,{forceHistory:true});},
  exportDiagnostics:()=>controller.exportDiagnostics(),
  get state(){return controllerState();},
  get maintenanceState(){return controller.maintenanceState;},
  get backfillState(){return backfill?.state||null;}
 });
 void boot();
-console.info("[VEGAS V14] V14 runtime mounted with Gate data source",INSTRUMENTS.length,"instruments",TIMEFRAMES);
+console.info("[VEGAS V14] V14 runtime mounted with Bitget data source",INSTRUMENTS.length,"instruments",TIMEFRAMES);
