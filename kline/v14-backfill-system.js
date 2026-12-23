@@ -1,6 +1,6 @@
-import { GATE_TIMEFRAMES } from "./gate-kline-controller.js";
+import { BITGET_TIMEFRAMES } from "./gate-kline-controller.js";
 const DB_NAME="vegas-v14-backfill-tasks",DB_VERSION=1,STORE="tasks",LIFECYCLE_KEY="vegas-v14-backfill-lifecycle";
-const keyOf=(contract,timeframe)=>"gate-usdt:"+contract+":"+timeframe;
+const keyOf=(contract,timeframe)=>"bitget-usdt:"+contract+":"+timeframe;
 const waitMs=attempt=>Math.min(300000,15000*2**Math.min(5,Math.max(0,attempt-1)));
 export function createV14BackfillSystem({controller,instruments=[],isHidden=()=>false,onState=()=>{}}={}){
  if(!controller||!Array.isArray(instruments))throw new TypeError("V14 backfill requires a controller and instrument list");
@@ -28,11 +28,11 @@ export function createV14BackfillSystem({controller,instruments=[],isHidden=()=>
  }
  async function ensureTasks(){
   const previous=new Map((await readAll()).map(task=>[task.id,task]));
-  for(const instrument of instruments)for(const timeframe of GATE_TIMEFRAMES){
-   const id=keyOf(instrument.gateContract||instrument.contract,timeframe),old=previous.get(id);
+  for(const instrument of instruments)for(const timeframe of BITGET_TIMEFRAMES){
+   const id=keyOf(instrument.bitgetContract||instrument.contract,timeframe),old=previous.get(id);
    const complete=await controller.isSeriesComplete(instrument,timeframe).catch(()=>false);
-   if(complete){if(old?.status!=="completed")await writeTask({id,symbol:instrument.symbol,contract:instrument.gateContract||instrument.contract,timeframe,status:"completed",attempt:0,nextRetryAt:0,lastError:null});}
-   else if(!old||old.status==="completed"||old.status==="running")await writeTask({id,symbol:instrument.symbol,contract:instrument.gateContract||instrument.contract,timeframe,status:"pending",attempt:0,nextRetryAt:0,lastError:null});
+   if(complete){if(old?.status!=="completed")await writeTask({id,symbol:instrument.symbol,contract:instrument.bitgetContract||instrument.contract,timeframe,status:"completed",attempt:0,nextRetryAt:0,lastError:null});}
+   else if(!old||old.status==="completed"||old.status==="running")await writeTask({id,symbol:instrument.symbol,contract:instrument.bitgetContract||instrument.contract,timeframe,status:"pending",attempt:0,nextRetryAt:0,lastError:null});
   }
  }
  function readLifecycleMarker(){try{return JSON.parse(localStorage.getItem(LIFECYCLE_KEY)||"null")}catch{return null}}
@@ -89,10 +89,10 @@ export function createV14BackfillSystem({controller,instruments=[],isHidden=()=>
  async function resume(){if(stopped||isHidden())return false;paused=false;await recoverInterruptedLifecycle();return runQueue();}
  async function requestRepair(symbol,timeframe){
   const instrument=instruments.find(item=>item.symbol===symbol);
-  if(!instrument||!GATE_TIMEFRAMES.includes(timeframe))throw new TypeError("Unsupported V14 backfill target");
-  const id=keyOf(instrument.gateContract||instrument.contract,timeframe);
+  if(!instrument||!BITGET_TIMEFRAMES.includes(timeframe))throw new TypeError("Unsupported V14 backfill target");
+  const id=keyOf(instrument.bitgetContract||instrument.contract,timeframe);
   const old=(await readAll()).find(task=>task.id===id)||{};
-  await writeTask({...old,id,symbol,contract:instrument.gateContract||instrument.contract,timeframe,status:"pending",attempt:0,nextRetryAt:0,lastError:null});
+  await writeTask({...old,id,symbol,contract:instrument.bitgetContract||instrument.contract,timeframe,status:"pending",attempt:0,nextRetryAt:0,lastError:null});
   if(!paused)void runQueue();
  }
  async function exportDiagnostics(){const tasks=await readAll(),counts={pending:0,running:0,completed:0,failed:0};for(const task of tasks)counts[task.status]=(counts[task.status]||0)+1;return {database:DB_NAME,total:tasks.length,counts,tasks};}
