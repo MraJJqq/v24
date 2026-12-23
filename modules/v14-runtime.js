@@ -229,7 +229,7 @@ async function boot(){
   if(!hidden())startSymbolRotation();
  }
 }
-window.V14Kline=Object.freeze({
+window.V24Kline=Object.freeze({
  select:selectSymbol,setTimeframe:switchTimeframe,
  refresh:()=>controller.resyncLatest(),
  repairSeries:(symbol,tf)=>{const item=BITGET_INSTRUMENTS.find(x=>x.symbol===symbol);if(!item||!TIMEFRAMES.includes(tf))return Promise.reject(new TypeError("Unsupported V14 repair target"));return controller.repairSeries(item,tf,{forceHistory:true});},
