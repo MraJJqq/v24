@@ -28,7 +28,7 @@ test("Bitget REST uses native API response and 200-row history pages",async()=>{
  assert.match(controller,/\/api\/v2\/mix\/market\/history-candles/);
  assert.match(controller,/\/api\/v2\/mix\/market\/candles/);
  assert.match(controller,/const PAGE=200/);
- assert.match(scheduler,/body\?\.code !== "00000"/);
+ assert.match(scheduler,/body\?\.code && body\.code !== "00000"/);
  assert.match(controller,/view\.setCandles\(merged\)/);
  assert.match(controller,/void prepareEmaDisplay\(/);
 });
