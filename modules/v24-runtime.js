@@ -210,8 +210,8 @@ async function boot(){
   }catch(error){console.warn("[V24] Bitget contract-list validation unavailable; using configured contracts",String(error));supported=INSTRUMENTS;}
   activeUniverse=supported.map(item=>Object.freeze({...item,bitgetContract:BITGET_CONTRACTS[item.symbol]}));
   startMarketSubscriptions();
-  const selectedIndex=sessionQueue.findIndex(item=>BITGET_CONTRACTS[item.symbol]===controllerState().contract&&supported.some(x=>x.symbol===item.symbol));
-  const initial=selectedIndex>=0?selectedIndex:sessionQueue.findIndex(item=>supported.some(x=>x.symbol===item.symbol));
+  const goldIndex=sessionQueue.findIndex(item=>item.symbol==="XAU"&&supported.some(x=>x.symbol===item.symbol));
+  const initial=goldIndex>=0?goldIndex:sessionQueue.findIndex(item=>supported.some(x=>x.symbol===item.symbol));
   if(initial>=0){
    logoIndex=initial;const item=sessionQueue[initial];
    if(controllerState().contract!==BITGET_CONTRACTS[item.symbol]&&!hidden()){drawingTools.setSymbol(item.symbol);await selectSymbol(item.symbol);}
