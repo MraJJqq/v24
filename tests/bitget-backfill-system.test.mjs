@@ -36,11 +36,12 @@ test("V24 Bitget requestRepair abort cancels only its waiter, not the shared que
  globalThis.localStorage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,String(value))};
  const complete=new Set(),instrument={symbol:"SOL",contract:"SOLUSDT",bitgetContract:"SOLUSDT"};
  let release;
- const controller={async isSeriesComplete(item,tf){return complete.has(tf)},async repairSeries(item,tf){await new Promise(resolve=>{release=resolve});complete.add(tf)}};
+ const controller={async isSeriesComplete(item,tf){return complete.has(tf)},async repairSeries(item,tf){complete.add(tf)}};
  const backfill=createV24BackfillSystem({controller,instruments:[instrument],isHidden:()=>false});
  try{
   await backfill.start();
   const tf=BITGET_TIMEFRAMES[0];complete.delete(tf);
+  controller.repairSeries=async(item,timeframe)=>{await new Promise(resolve=>{release=resolve});complete.add(timeframe)};
   const aborter=new AbortController(),job=backfill.requestRepair("SOL",tf,{signal:aborter.signal});
   await new Promise(resolve=>setTimeout(resolve,0));aborter.abort();
   await assert.rejects(job,error=>error.name==="AbortError");
