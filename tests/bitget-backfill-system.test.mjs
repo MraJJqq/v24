@@ -31,6 +31,28 @@ test("V24 Bitget requestRepair resolves only after the requested series is verif
  }finally{backfill.destroy();if(previousStorage===undefined)delete globalThis.localStorage;else globalThis.localStorage=previousStorage;}
 });
 
+test("V24 Bitget requestRepair waits for the exact task to finish before resolving",async()=>{
+ const previousStorage=globalThis.localStorage,values=new Map();
+ globalThis.localStorage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,String(value))};
+ const complete=new Set(BITGET_TIMEFRAMES),instrument={symbol:"WAIT",contract:"WAITUSDT",bitgetContract:"WAITUSDT"};
+ let release;
+ const controller={async isSeriesComplete(item,tf){return complete.has(tf)},async repairSeries(item,tf){await new Promise(resolve=>{release=resolve});complete.add(tf)}};
+ const backfill=createV24BackfillSystem({controller,instruments:[instrument],isHidden:()=>false});
+ try{
+  await backfill.start();
+  const tf=BITGET_TIMEFRAMES[0];complete.delete(tf);
+  const job=backfill.requestRepair("WAIT",tf);
+  for(let i=0;i<50&&!release;i++)await new Promise(resolve=>setTimeout(resolve,1));
+  assert.equal(typeof release,"function","target task should have started");
+  let settled=false;void job.then(()=>{settled=true});
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(settled,false,"requestRepair must not resolve before target series is complete");
+  release();
+  assert.equal(await job,true);
+  assert.equal(complete.has(tf),true);
+ }finally{backfill.destroy();if(previousStorage===undefined)delete globalThis.localStorage;else globalThis.localStorage=previousStorage;}
+});
+
 test("V24 Bitget requestRepair abort cancels only its waiter, not the shared queue task",async()=>{
  const previousStorage=globalThis.localStorage,values=new Map();
  globalThis.localStorage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,String(value))};
