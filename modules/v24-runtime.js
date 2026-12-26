@@ -54,7 +54,7 @@ const BITGET_INSTRUMENTS=INSTRUMENTS.map(item=>Object.freeze({...item,bitgetCont
 const controllerState=()=>controller?.state||{symbol:"",contract:"",timeframe};
 controller=createBitgetKlineController({view,instruments:activeUniverse,isHidden:hidden,onState:state=>{
  if(state.status==="latest-resync-repair-needed")recoverSeries(state.symbol,state.timeframe,"controller-integrity");
-  if(["realtime-gap-repair-failed","realtime-cache-write-failed","realtime-cache-write-repair-failed"].includes(state.status))recoverSeries(state.symbol,state.timeframe,state.status);
+  if(["ema-cache-background-failed","realtime-ema-cache-write-failed","realtime-gap-repair-failed","realtime-cache-write-failed","realtime-cache-write-repair-failed"].includes(state.status))recoverSeries(state.symbol,state.timeframe,state.status);
   if(["repair-failed","selection-failed","realtime-gap-repair-failed","realtime-cache-write-failed"].includes(state.status))console.warn("[V24 Bitget]",state);
 }});
 function selectSymbol(symbol){
