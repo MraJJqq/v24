@@ -51,8 +51,8 @@ test("all eleven V24 instruments remain in the V24 catalog",async()=>{
 
 test("V24 runtime recovery awaits verified Bitget backfill completion",async()=>{
  const runtime=await read("modules/v24-runtime.js"),backfill=await read("kline/bitget-backfill-system.js");
- assert.match(runtime,/backfill\.requestRepair\\(symbol,tf,\\{signal\\}\\)/);
- assert.match(backfill,/await runQueue\\(\\)/);
- assert.match(backfill,/task\\?\.status===\"completed\"/);
- assert.match(backfill,/controller\.isSeriesComplete\\(instrument,timeframe\\)/);
+ assert.ok(runtime.includes("backfill.requestRepair(symbol,tf,{signal})"));
+ assert.ok(backfill.includes("await runQueue();"));
+ assert.ok(backfill.includes('task?.status==="completed"'));
+ assert.ok(backfill.includes("controller.isSeriesComplete(instrument,timeframe)"));
 });
