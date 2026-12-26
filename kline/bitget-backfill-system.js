@@ -96,7 +96,13 @@ export function createV24BackfillSystem({controller,instruments=[],isHidden=()=>
   if(alreadyComplete)return true;
   if(!old.id||old.status==="completed"||old.status==="failed")await writeTask({...old,id,symbol,contract:instrument.bitgetContract||instrument.contract,timeframe,status:"pending",attempt:0,nextRetryAt:0,lastError:null});
   if(paused||stopped)throw new Error("V24 Bitget backfill queue is not active");
-  await runQueue();
+  const queueRun=runQueue();
+  if(signal) {
+   let onAbort;
+   const aborted=new Promise((_,reject)=>{onAbort=()=>reject(abortError());signal.addEventListener("abort",onAbort,{once:true});if(signal.aborted)onAbort();});
+   try{await Promise.race([queueRun,aborted]);}
+   finally{signal.removeEventListener("abort",onAbort);}
+  } else await runQueue();
   while(true) {
    if(signal?.aborted)throw abortError();
    if(stopped)throw new Error("V24 Bitget backfill queue stopped before repair completed");
