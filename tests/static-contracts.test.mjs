@@ -48,3 +48,11 @@ test("all eleven V24 instruments remain in the V24 catalog",async()=>{
  assert.match(catalog,/\["NVDA","NVDAUSDT"/);
  assert.match(cards,/var paused=true;/);
 });
+
+test("V24 runtime recovery awaits verified Bitget backfill completion",async()=>{
+ const runtime=await read("modules/v24-runtime.js"),backfill=await read("kline/bitget-backfill-system.js");
+ assert.match(runtime,/backfill\\.requestRepair\\(symbol,tf,\\{signal\\}\\)/);
+ assert.match(backfill,/await runQueue\\(\\)/);
+ assert.match(backfill,/task\\?\.status===\"completed\"/);
+ assert.match(backfill,/controller\.isSeriesComplete\\(instrument,timeframe\\)/);
+});
