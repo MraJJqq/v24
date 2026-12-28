@@ -104,7 +104,7 @@ function startMarketSubscriptions(){
   },
   onTicker:(contract,row)=>publishCardQuote(contract,row),
   onTickerStale:contract=>{const item=INSTRUMENTS.find(value=>BITGET_CONTRACTS[value.symbol]===contract);if(item)void refreshCardQuote(item);},
-  onResync:()=>{if(controllerReady)void controller.resyncLatest().catch(error=>{console.warn("[V24 Bitget resync]",error);const state=controllerState();recoverSeries(state.symbol,state.timeframe,"websocket-reconnect-resync");});},
+  onResync:()=>{if(controllerReady)void (controller.resyncAllLatest?.()||controller.resyncLatest()).catch(error=>{console.warn("[V24 Bitget resync]",error);const state=controllerState();recoverSeries(state.symbol,state.timeframe,"websocket-reconnect-resync");});},
   isHidden:hidden,
   onState:state=>{
    if(["websocket-subscribe-failed","websocket-subscribe-ack-timeout","websocket-heartbeat-timeout","websocket-reconnect-scheduled","websocket-ticker-stale"].includes(state.status))console.warn("[V24 Bitget WS]",state);
