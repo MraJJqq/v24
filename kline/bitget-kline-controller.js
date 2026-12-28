@@ -112,7 +112,7 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
  async function replaceSeriesRows(key,rows){
   const d=await db();
   return new Promise((resolve,reject)=>{const tx=d.transaction("candles","readwrite"),store=tx.objectStore("candles"),index=store.index("series"),cursor=index.openCursor(IDBKeyRange.only(key));
-   cursor.onsuccess=()=>{const item=cursor.result;if(item){item.delete();item.continue();return;}for(const row of rows)store.put({...row,key,source:"bucket-dedupe",sourceTime:0,updatedAt:Date.now()});};
+   cursor.onsuccess=()=>{const item=cursor.result;if(item){item.delete();item.continue();return;}for(const row of rows)store.put({...row,key,source:row.source||"bucket-dedupe",sourceTime:Number(row.sourceTime)||0,updatedAt:Date.now()});};
    tx.oncomplete=()=>{invalidateHotCaches(key);resolve()};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("IndexedDB bucket dedupe aborted"));
   });
  }
@@ -121,7 +121,7 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
   const d=await db();return new Promise((resolve,reject)=>{const r=d.transaction("candles","readonly").objectStore("candles").index("series").getAll(IDBKeyRange.only(key));
    r.onsuccess=async()=>{try{
     const tf=key.slice(key.lastIndexOf(":")+1),raw=r.result.map(({t,o,h,l,c,v,q,sourceTime})=>({t,o,h,l,c,v,q,sourceTime})).sort((a,b)=>a.t-b.t);
-    const rows=merge(tf,raw).map(({t,o,h,l,c,v,q})=>({t,o,h,l,c,v,q}));
+    const rows=merge(tf,raw).map(({t,o,h,l,c,v,q,sourceTime,source})=>({t,o,h,l,c,v,q,sourceTime,source}));
     const changed=rows.length!==raw.length||rows.some((row,index)=>row.t!==raw[index]?.t);
     if(changed)await replaceSeriesRows(key,rows);
     setHotSeries(key,rows);resolve(rows);
@@ -373,7 +373,7 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
   diagnostics.wsCandles+=rows.length;
   let last=lastBySeries.get(key);
   if(last===undefined){const cached=await readSeries(key);last=cached.at(-1)?.t??0;lastBySeries.set(key,last);}
-  rows=rows.filter(row=>!last||row.t>=last);if(!rows.length)return;let gap=false;for(const row of rows){if(last&&row.t>last+TF[tf])gap=true;if(row.t>last)last=row.t;}
+  let gap=false;for(const row of rows){if(last&&row.t>last+TF[tf])gap=true;if(row.t>last)last=row.t;}
   const sourceTime=Number(streamMeta.pushTime)||Date.now()+serverOffset;
   lastBySeries.set(key,last);
   const activeToken=selectionToken;
@@ -399,7 +399,7 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
   }
   // Persist asynchronously so IndexedDB latency cannot hold up the live chart or
   // serialize subsequent WebSocket messages behind a storage transaction.
-  const persistence=writeRows(key,rows,"websocket",sourceTime).then(()=>{if(activeKey===key)setHotSeries(key,activeRows)}).catch(async error=>{
+  const persistence=writeRows(key,rows,"websocket",sourceTime).then(async accepted=>{if(activeKey===key){setHotSeries(key,activeRows);if(accepted.length<rows.length&&current.contract===contract&&current.timeframe===tf){const persisted=await readSeries(key),meta=await readMeta(key);if(activeKey===key)await applyView(persisted,meta,activeVerified,activeToken,instrument.symbol,contract,tf);}}}).catch(async error=>{
    await markIncomplete(key).catch(()=>{});
    emit("realtime-cache-write-failed",{symbol:instrument.symbol,timeframe:tf,error:String(error)});
    try{await repairSeries(instrument,tf);}catch(repairError){emit("realtime-cache-write-repair-failed",{symbol:instrument.symbol,timeframe:tf,error:String(repairError)});}
