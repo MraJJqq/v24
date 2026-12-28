@@ -79,6 +79,8 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
  let dbPromise=null,serverOffset=0,lastServerSyncAt=0,lastServerSyncAttemptAt=0,initialized=false,destroyed=false,selectionToken=0,current={symbol:"",contract:"",timeframe:"4H"},activeRows=[],activeMeta=null,activeVerified=false,activeKey="";
  const repairing=new Map(),lastBySeries=new Map(),emaBuildVersion=new Map(),ingestQueues=new Map(),retryTimers=new Map(),retryAttempts=new Map();
  const olderHistoryLoads=new Map();
+ const lastRealtimeAt=new Map(),watchdogInFlight=new Set();
+ let realtimeWatchdogTimer=null;
  const hotSeriesCache=new Map(),hotMetaCache=new Map(),HOT_SERIES_LIMIT=8;
  let universeRepairPromise=null,universeRepairAgain=null,allSeriesResyncPromise=null;
  const diagnostics={restRequests:0,wsCandles:0,repairs:0,repairFailures:0,historyPages:0};
@@ -397,7 +399,7 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
  async function ingestRealtimeNowUnlocked(contract,tf,incoming,streamMeta={}){
   if(destroyed||!LABELS.includes(tf)||!Array.isArray(incoming)||!incoming.length)return;
   const instrument=instruments.find(item=>contractOf(item)===contract);if(!instrument)return;
-  const key=seriesKey(contract,tf);let rows=merge(tf,incoming.map(normalize).filter(Boolean));if(!rows.length)return;
+  const key=seriesKey(contract,tf);lastRealtimeAt.set(key,Date.now());let rows=merge(tf,incoming.map(normalize).filter(Boolean));if(!rows.length)return;
   diagnostics.wsCandles+=rows.length;
   let last=lastBySeries.get(key);
   if(last===undefined){const cached=await readSeries(key);last=cached.at(-1)?.t??0;lastBySeries.set(key,last);}
@@ -528,8 +530,23 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
   return count>0&&meta?.complete===true&&meta?.historyBoundaryReached===true&&meta.candleCount===count&&
    isValidHistoryBoundaryProof(meta.historyBoundaryProof,{key,timeframe:tf,oldestTimestamp:meta.oldestTimestamp,status:meta.historyBoundaryStatus});
  }
- async function initialize(){try{await syncServerTime();initialized=true;return true;}catch(error){initialized=true;emit("server-time-unavailable",{error:String(error)});return false;}}
- function destroy(){destroyed=true;selectionToken++;for(const timer of retryTimers.values())clearTimeout(timer);retryTimers.clear();for(const job of repairing.values())void job.catch(()=>{});hotCacheChannel?.close();hotSeriesCache.clear();hotMetaCache.clear();hotEmaCache.clear();}
- return Object.freeze({initialize,select,loadOlderHistory,ingestRealtime,resyncLatest,resyncAllLatest,repairUniverse,repairSeries,isSeriesComplete,exportDiagnostics,destroy,get state(){return Object.freeze({...current,serverOffset,rows:activeRows.length,verified:activeVerified});},get serverOffset(){return serverOffset;},get maintenanceState(){const running=repairing.size>0||ingestQueues.size>0||Boolean(universeRepairPromise);return Object.freeze({known:true,backfillRunning:!initialized||running,backfillRetryPending:retryTimers.size>0,maintenanceRunning:running,maintenancePending:false,maintenanceSuspended:isHidden(),destroyed});}});
+ function startRealtimeWatchdog(){
+  if(realtimeWatchdogTimer!==null)return;
+  const now=Date.now();
+  for(const item of instruments)for(const tf of LABELS){const key=seriesKey(contractOf(item),tf);if(!lastRealtimeAt.has(key))lastRealtimeAt.set(key,now);}
+  realtimeWatchdogTimer=setInterval(()=>{
+   if(destroyed||isHidden()||globalThis.navigator?.onLine===false)return;
+   const currentTime=Date.now();
+   for(const item of instruments)for(const tf of LABELS){
+    const key=seriesKey(contractOf(item),tf),last=lastRealtimeAt.get(key)||currentTime;
+    if(currentTime-last<300000||watchdogInFlight.has(key))continue;
+    watchdogInFlight.add(key);lastRealtimeAt.set(key,currentTime);
+    void repairSeries(item,tf).then(()=>lastRealtimeAt.set(key,Date.now())).catch(error=>emit("realtime-watchdog-repair-failed",{symbol:item.symbol,timeframe:tf,error:String(error)})).finally(()=>watchdogInFlight.delete(key));
+   }
+  },60000);
+ }
+ async function initialize(){try{await syncServerTime();initialized=true;startRealtimeWatchdog();return true;}catch(error){initialized=true;startRealtimeWatchdog();emit("server-time-unavailable",{error:String(error)});return false;}}
+ function destroy(){destroyed=true;selectionToken++;if(realtimeWatchdogTimer!==null){clearInterval(realtimeWatchdogTimer);realtimeWatchdogTimer=null;}for(const timer of retryTimers.values())clearTimeout(timer);retryTimers.clear();for(const job of repairing.values())void job.catch(()=>{});hotCacheChannel?.close();hotSeriesCache.clear();hotMetaCache.clear();hotEmaCache.clear();}
+ return Object.freeze({initialize,select,loadOlderHistory,ingestRealtime,resyncLatest,resyncAllLatest,repairUniverse,repairSeries,isSeriesComplete,exportDiagnostics,destroy,get state(){return Object.freeze({...current,serverOffset,rows:activeRows.length,verified:activeVerified});},get serverOffset(){return serverOffset;},get maintenanceState(){const running=repairing.size>0||ingestQueues.size>0||Boolean(universeRepairPromise)||watchdogInFlight.size>0;return Object.freeze({known:true,backfillRunning:!initialized||running,backfillRetryPending:retryTimers.size>0,maintenanceRunning:running,maintenancePending:false,maintenanceSuspended:isHidden(),destroyed});}});
 }
 export { LABELS as BITGET_TIMEFRAMES, WS_INTERVALS as BITGET_WS_INTERVALS, TF as BITGET_TIMEFRAME_SECONDS, seriesKey as bitgetSeriesKey, normalize as normalizeBitgetCandle, gaps as findBitgetCandleGaps, aligned as countMisalignedBitgetCandles, expected as expectedBitgetCandleStart, align as alignBitgetCandleBoundary, integrity as checkBitgetSeriesIntegrity, closedRows as getClosedBitgetCandles, emaArrays as buildBitgetEmaArrays, merge as dedupeBitgetCandleBuckets };
