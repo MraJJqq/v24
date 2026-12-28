@@ -74,3 +74,13 @@ test("K-line integrity fixes require cross-tab coordination and recover each tas
  assert.match(lifecycle,/addEventListener\("offline"/);
  assert.match(lifecycle,/addEventListener\("online"/);
 });
+
+test("reconnect recovery reconciles latest candles across every instrument and timeframe",async()=>{
+ const controller=await read("kline/bitget-kline-controller.js");
+ const runtime=await read("modules/v24-runtime.js");
+ const maintenance=await read("kline/v24-maintenance-coordinator.js");
+ assert.match(controller,/async function resyncAllLatest\(\)/);
+ assert.match(controller,/all-series-latest-resync-complete/);
+ assert.match(runtime,/resyncAllLatest\?\.\(\)\|\|controller\.resyncLatest\(\)/);
+ assert.match(maintenance,/resyncAllLatest\?\.\(\)\|\|controller\.resyncLatest\(\)/);
+});
