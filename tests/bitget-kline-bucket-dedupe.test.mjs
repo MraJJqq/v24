@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dedupeBitgetCandleBuckets } from "../kline/bitget-kline-controller.js";
+import { dedupeBitgetCandleBuckets, utc8BoundaryOffsetSeconds } from "../kline/bitget-kline-controller.js";
 
 test("Bitget duplicate 15m candle timestamps collapse into one bucket",()=>{
  const start=Date.UTC(2026,11,26,8,0,0)/1000;
@@ -21,4 +21,12 @@ test("Bitget 6H duplicate timestamps use UTC+8 six-hour bucket boundaries",()=>{
  ]);
  assert.equal(rows.length,1);
  assert.equal(rows[0].t,start);
+});
+
+test("all Bitget periods use the same UTC+8 boundary-offset rule",()=>{
+ assert.equal(utc8BoundaryOffsetSeconds("15m"),0);
+ assert.equal(utc8BoundaryOffsetSeconds("30m"),0);
+ assert.equal(utc8BoundaryOffsetSeconds("1H"),0);
+ assert.equal(utc8BoundaryOffsetSeconds("4H"),0);
+ assert.equal(utc8BoundaryOffsetSeconds("6H"),7200);
 });
