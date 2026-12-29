@@ -12,7 +12,8 @@ const historyWindow=tf=>(PAGE-1)*TF[tf]*1000;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const seriesKey=(contract,tf)=>"bitget-usdt:"+contract+":"+tf;
 const contractOf=instrument=>String(instrument?.bitgetContract||instrument?.contract||"");
-function align(ms,tf){const step=TF[tf]*1000,offset=tf==="6H"?28800*1000:0;return Math.floor((ms+offset)/step)*step-offset;}
+function utc8BoundaryOffsetSeconds(tf){const step=TF[tf];return Number.isFinite(step)&&step>0?(8*3600)%step:0;}
+function align(ms,tf){const step=TF[tf]*1000,offset=utc8BoundaryOffsetSeconds(tf)*1000;return Math.floor((ms+offset)/step)*step-offset;}
 function normalize(raw){
  let t,o,h,l,c,v,q=0;
  if(Array.isArray(raw)){[t,o,h,l,c,v,q]=raw;}
@@ -23,7 +24,7 @@ function normalize(raw){
  return row;
 }
 function merge(tf,...sets){
- const step=TF[tf],offset=tf==="6H"?28800:0,map=new Map();
+ const step=TF[tf],offset=utc8BoundaryOffsetSeconds(tf),map=new Map();
  for(const rows of sets)for(const row of rows||[])if(row&&Number.isFinite(Number(row.t))){
   const sourceT=Number(row.t),bucket=Math.floor((sourceT+offset)/step)*step-offset,previous=map.get(bucket);
   if(!previous||Number(row.sourceTime||0)>Number(previous.row.sourceTime||0)||(Number(row.sourceTime||0)===Number(previous.row.sourceTime||0)&&sourceT>=previous.sourceT))map.set(bucket,{row:{...row,t:bucket},sourceT});
@@ -31,8 +32,8 @@ function merge(tf,...sets){
  return [...map.values()].map(item=>item.row).sort((a,b)=>a.t-b.t);
 }
 function gaps(rows,tf){const step=TF[tf],out=[];for(let i=1;i<rows.length;i++){const count=Math.round((rows[i].t-rows[i-1].t)/step)-1;if(count>0)out.push({from:rows[i-1].t+step,to:rows[i].t-step,count});}return out;}
-function aligned(rows,tf){const offset=tf==="6H"?28800:0;return rows.filter(row=>(row.t+offset)%TF[tf]!==0).length;}
-function expected(tf,now){const step=TF[tf],offset=tf==="6H"?28800:0;return Math.floor((Math.floor(now/1000)+offset)/step)*step-offset-step;}
+function aligned(rows,tf){const offset=utc8BoundaryOffsetSeconds(tf);return rows.filter(row=>(row.t+offset)%TF[tf]!==0).length;}
+function expected(tf,now){const step=TF[tf],offset=utc8BoundaryOffsetSeconds(tf);return Math.floor((Math.floor(now/1000)+offset)/step)*step-offset-step;}
 function closedRows(rows,tf,now){return rows.filter(row=>row.t+TF[tf]<=now/1000);}
 function emaArrays(rows,tf,now){
  const closed=closedRows(rows,tf,now),calculated=calculateVegasEma(closed),closedByTime=new Map(closed.map((row,index)=>[row.t,index])),out={};
@@ -452,4 +453,4 @@ export function createBitgetKlineController({view,instruments,isHidden=()=>false
  function destroy(){destroyed=true;selectionToken++;for(const timer of retryTimers.values())clearTimeout(timer);retryTimers.clear();for(const job of repairing.values())void job.catch(()=>{});hotCacheChannel?.close();hotSeriesCache.clear();hotMetaCache.clear();hotEmaCache.clear();}
  return Object.freeze({initialize,select,loadOlderHistory,ingestRealtime,resyncLatest,repairUniverse,repairSeries,isSeriesComplete,exportDiagnostics,destroy,get state(){return Object.freeze({...current,serverOffset,rows:activeRows.length,verified:activeVerified});},get serverOffset(){return serverOffset;},get maintenanceState(){const running=repairing.size>0||ingestQueues.size>0||Boolean(universeRepairPromise);return Object.freeze({known:true,backfillRunning:!initialized||running,backfillRetryPending:retryTimers.size>0,maintenanceRunning:running,maintenancePending:false,maintenanceSuspended:isHidden(),destroyed});}});
 }
-export { LABELS as BITGET_TIMEFRAMES, WS_INTERVALS as BITGET_WS_INTERVALS, TF as BITGET_TIMEFRAME_SECONDS, seriesKey as bitgetSeriesKey, normalize as normalizeBitgetCandle, gaps as findBitgetCandleGaps, aligned as countMisalignedBitgetCandles, expected as expectedBitgetCandleStart, align as alignBitgetCandleBoundary, integrity as checkBitgetSeriesIntegrity, closedRows as getClosedBitgetCandles, emaArrays as buildBitgetEmaArrays, merge as dedupeBitgetCandleBuckets };
+export { utc8BoundaryOffsetSeconds, LABELS as BITGET_TIMEFRAMES, WS_INTERVALS as BITGET_WS_INTERVALS, TF as BITGET_TIMEFRAME_SECONDS, seriesKey as bitgetSeriesKey, normalize as normalizeBitgetCandle, gaps as findBitgetCandleGaps, aligned as countMisalignedBitgetCandles, expected as expectedBitgetCandleStart, align as alignBitgetCandleBoundary, integrity as checkBitgetSeriesIntegrity, closedRows as getClosedBitgetCandles, emaArrays as buildBitgetEmaArrays, merge as dedupeBitgetCandleBuckets };
